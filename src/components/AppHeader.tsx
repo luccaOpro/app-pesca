@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { LocationPill } from './LocationPill'
 
 interface Props {
@@ -7,12 +8,14 @@ interface Props {
   etiqueta?: string
   /** Título alternativo (reemplaza fecha/etiqueta) */
   titulo?: string
+  /** Línea chica debajo del título */
+  subtitulo?: string
   /** Nombre de la ubicación */
   locationName: string
   /** Handler para abrir el picker */
   onLocationClick: () => void
   /** Acción extra opcional a la derecha del pill (ej. botón de mapa, ajustes) */
-  extra?: React.ReactNode
+  extra?: ReactNode
   /** Color del indicador de condición de pesca (punto pulsante) */
   scoreColor?: string
   /** Si se provee, el área izquierda (dot + fecha) es tappable para abrir desglose */
@@ -21,7 +24,7 @@ interface Props {
 
 function formatFechaCorta(d: Date): string {
   const s = d.toLocaleDateString('es-AR', {
-    weekday: 'short', day: 'numeric', month: 'short',
+    weekday: 'long', day: 'numeric', month: 'short',
   }).replace(/\./g, '')
   return s.charAt(0).toUpperCase() + s.slice(1)
 }
@@ -34,6 +37,7 @@ export function AppHeader({
   fecha,
   etiqueta = 'Hoy',
   titulo,
+  subtitulo,
   locationName,
   onLocationClick,
   extra,
@@ -43,19 +47,22 @@ export function AppHeader({
   const leftInner = (
     <>
       {scoreColor && (
-        <span
-          className="w-2.5 h-2.5 rounded-full shrink-0 animate-pulse"
-          style={{ background: scoreColor, boxShadow: `0 0 6px ${scoreColor}90` }}
-        />
+        <span className="relative w-2.5 h-2.5 shrink-0">
+          <span className="absolute inset-0 rounded-full animate-ping opacity-60" style={{ background: scoreColor }} />
+          <span className="absolute inset-0 rounded-full" style={{ background: scoreColor, boxShadow: `0 0 8px ${scoreColor}` }} />
+        </span>
       )}
       {titulo ? (
-        <span className="text-base font-semibold text-slate-100 truncate">{titulo}</span>
+        <div className="flex flex-col min-w-0 text-left">
+          <span className="text-[20px] font-extrabold text-slate-50 truncate tracking-tight leading-tight">{titulo}</span>
+          {subtitulo && <span className="text-[11px] font-semibold text-slate-500 truncate leading-tight">{subtitulo}</span>}
+        </div>
       ) : (
-        <div className="flex items-baseline gap-2 min-w-0">
-          <span className="text-[10px] font-semibold tracking-[0.18em] uppercase text-slate-500">
+        <div className="flex flex-col min-w-0 text-left">
+          <span className="text-[10px] font-bold tracking-[0.2em] uppercase text-slate-500 leading-tight">
             {etiqueta}
           </span>
-          <span className="text-sm font-semibold text-slate-200 truncate">
+          <span className="text-[15px] font-bold text-slate-100 truncate leading-tight">
             {formatFechaCorta(fecha ?? new Date())}
           </span>
         </div>
@@ -64,16 +71,13 @@ export function AppHeader({
   )
 
   return (
-    <header className="shrink-0 bg-[#0B1928]/95 backdrop-blur-md border-b border-white/[0.05] px-4 pt-safe-plus-3 pb-2.5 flex items-center justify-between gap-2">
+    <header className="shrink-0 bg-[#0B1928]/80 backdrop-blur-xl border-b border-white/[0.05] px-4 pt-safe-plus-3 pb-3 flex items-center justify-between gap-2 relative z-10">
       {onScoreClick ? (
-        <button
-          onClick={onScoreClick}
-          className="flex items-center gap-2 min-w-0 active:opacity-70"
-        >
+        <button onClick={onScoreClick} className="flex items-center gap-2.5 min-w-0 press">
           {leftInner}
         </button>
       ) : (
-        <div className="flex items-center gap-2 min-w-0">{leftInner}</div>
+        <div className="flex items-center gap-2.5 min-w-0">{leftInner}</div>
       )}
       <div className="flex items-center gap-1.5 shrink-0">
         {extra}

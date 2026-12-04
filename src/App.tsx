@@ -23,7 +23,15 @@ import { APP_VERSION, NOTAS_ACTUALES } from './lib/version'
 import { AjustesSheet } from './components/AjustesSheet'
 import { Clima } from './screens/Clima'
 import { MapaNautico } from './screens/MapaNautico'
-import { Salidas } from './screens/Salidas'
+import { Salidas, type SubTabBitacora } from './screens/Salidas'
+import { TemporadaCard, NivelMini } from './components/InicioExtras'
+import { EspecieSheet } from './components/EspecieSheet'
+import { Icono } from './components/ui'
+import type { Especie } from './data/especies'
+import { getCapturas, especieDeCaptura } from './lib/capturas'
+import { getTracks } from './lib/tracks'
+import { getSpots } from './lib/spots'
+import { calcularNivel, evaluarLogros, getLogrosVistos } from './lib/logros'
 
 // 1 nudo = 1.852 km/h — mostramos km/h como referencia secundaria
 const kmh = (kts: number): number => Math.round(kts * 1.852)
@@ -76,13 +84,26 @@ function GaugePesca({ score, color, etiqueta }: { score: number; color: string; 
   }
   const START = 135, SWEEP = 270, CX = 60, CY = 58, R = 48, SW = 9
   return (
-    <svg viewBox="0 0 120 116" width="112" height="112">
-      <path d={arc(CX, CY, R, START, START + SWEEP)} fill="none" stroke="#1E3A5F" strokeWidth={SW} strokeLinecap="round" />
+    <svg viewBox="0 0 120 116" width="120" height="116" className="overflow-visible">
+      <defs>
+        <filter id="gauge-glow" x="-30%" y="-30%" width="160%" height="160%">
+          <feGaussianBlur stdDeviation="3.5" result="b" />
+          <feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
+        </filter>
+      </defs>
+      <path d={arc(CX, CY, R, START, START + SWEEP)} fill="none" stroke="rgba(255,255,255,0.07)" strokeWidth={SW} strokeLinecap="round" />
+      {/* Marcas */}
+      {Array.from({ length: 11 }, (_, i) => {
+        const a = ((START + (SWEEP * i) / 10) * Math.PI) / 180
+        return <line key={i} x1={CX + (R - 9) * Math.sin(a)} y1={CY - (R - 9) * Math.cos(a)}
+                     x2={CX + (R - 12) * Math.sin(a)} y2={CY - (R - 12) * Math.cos(a)}
+                     stroke="rgba(255,255,255,0.18)" strokeWidth="1" strokeLinecap="round" />
+      })}
       {score > 1 && (
-        <path d={arc(CX, CY, R, START, START + (score / 100) * SWEEP)} fill="none" stroke={color} strokeWidth={SW} strokeLinecap="round" />
+        <path d={arc(CX, CY, R, START, START + (score / 100) * SWEEP)} fill="none" stroke={color} strokeWidth={SW} strokeLinecap="round" filter="url(#gauge-glow)" />
       )}
-      <text x="60" y="62" textAnchor="middle" fill="white" fontSize="30" fontWeight="700" fontFamily="system-ui">{score}</text>
-      <text x="60" y="78" textAnchor="middle" fill={color}  fontSize="9"  fontWeight="700" fontFamily="system-ui" letterSpacing="1.5">{etiqueta}</text>
+      <text x="60" y="64" textAnchor="middle" fill="white" fontSize="34" fontWeight="800" fontFamily="inherit" letterSpacing="-1">{score}</text>
+      <text x="60" y="80" textAnchor="middle" fill={color}  fontSize="8.5"  fontWeight="800" fontFamily="inherit" letterSpacing="1.6">{etiqueta}</text>
     </svg>
   )
 }
@@ -124,10 +145,12 @@ function CondicionRow({ icono, label, estado }: CondicionItem) {
 
 function VentanaCard({ v }: { v: VentanaPesca }) {
   return (
-    <div className="bg-white/[0.04] rounded-xl p-3 flex flex-col gap-1">
-      <p className="text-[11px] font-semibold tracking-wider uppercase text-slate-500">{v.periodo}</p>
-      <p className="text-[15px] font-mono text-slate-100 font-semibold leading-snug">{v.inicio} - {v.fin}</p>
-      <span className="text-xs font-semibold mt-0.5" style={{ color: v.colorCalidad }}>{v.calidad}</span>
+    <div className="relative rounded-2xl p-3 flex flex-col gap-1 overflow-hidden border border-white/[0.06]"
+         style={{ background: `linear-gradient(160deg, ${v.colorCalidad}1F 0%, rgba(255,255,255,0.02) 60%)` }}>
+      <span className="absolute left-0 top-3 bottom-3 w-[3px] rounded-r-full" style={{ background: v.colorCalidad }} />
+      <p className="label-caps !text-[9.5px]">{v.periodo}</p>
+      <p className="text-[16px] font-mono text-slate-50 font-semibold leading-snug">{v.inicio}–{v.fin}</p>
+      <span className="text-[11.5px] font-bold" style={{ color: v.colorCalidad }}>{v.calidad}</span>
     </div>
   )
 }
@@ -142,13 +165,13 @@ function SolunarCard({ periodos, periodoActual, nowMs }: {
   if (periodos.length === 0) return null
 
   return (
-    <div className="card-glass rounded-2xl px-4 pt-3 pb-3">
-      <div className="flex items-center justify-between mb-2">
-        <div className="flex items-center gap-1.5">
-          <span className="text-base leading-none">🎣</span>
-          <p className="text-[10px] font-semibold tracking-[0.14em] uppercase text-slate-500">
-            Períodos solunares
-          </p>
+    <div className="card-glass rounded-3xl px-4 pt-4 pb-3.5">
+      <div className="flex items-center justify-between mb-3">
+        <div className="flex items-center gap-2">
+          <span className="w-6 h-6 rounded-lg flex items-center justify-center text-amber-300 bg-amber-400/10">
+            <Icono n="luna" size={14} />
+          </span>
+          <p className="label-caps">Períodos solunares</p>
         </div>
         {periodoActual && (
           <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
@@ -218,12 +241,15 @@ function VientoHorarioCard({ horas }: { horas: HoraViento[] }) {
   const BAR_H = 48
 
   return (
-    <div className="card-glass rounded-2xl px-4 pt-3 pb-3">
-      <div className="flex items-center justify-between mb-2">
-        <p className="text-[11px] font-semibold tracking-[0.14em] uppercase text-slate-500">
-          Viento próximas {horas.length}h
-        </p>
-        <p className="text-[10px] text-slate-600">km/h</p>
+    <div className="card-glass rounded-3xl px-4 pt-4 pb-3.5">
+      <div className="flex items-center justify-between mb-3">
+        <div className="flex items-center gap-2">
+          <span className="w-6 h-6 rounded-lg flex items-center justify-center text-sky-300 bg-sky-400/10">
+            <Icono n="viento" size={14} />
+          </span>
+          <p className="label-caps">Viento próximas {horas.length}h</p>
+        </div>
+        <p className="text-[10px] font-semibold text-slate-600">km/h</p>
       </div>
 
       <div className="flex items-end gap-[3px] overflow-x-auto pb-1">
@@ -239,8 +265,8 @@ function VientoHorarioCard({ horas }: { horas: HoraViento[] }) {
               {/* Barra */}
               <div className="w-full flex items-end justify-center" style={{ height: BAR_H }}>
                 <div
-                  className="w-3 rounded-t-sm transition-all"
-                  style={{ height: `${Math.max(2, heightPct)}%`, background: color }}
+                  className="w-3 rounded-full transition-all"
+                  style={{ height: `${Math.max(4, heightPct)}%`, background: `linear-gradient(180deg, ${color}, ${color}55)`, boxShadow: `0 0 8px -2px ${color}` }}
                 />
               </div>
               {/* Dirección — flecha apunta hacia donde se mueve el viento */}
@@ -288,11 +314,13 @@ function SolCard({ sunriseTs, sunsetTs, sunrise, sunset, nowMs }: {
   const sy  = (1 - t) * (1 - t) * 60 + 2 * (1 - t) * t * (-30) + t * t * 60
 
   return (
-    <div className="card-glass rounded-2xl px-4 pt-3 pb-3 flex flex-col">
+    <div className="card-glass rounded-3xl px-4 pt-4 pb-3 flex flex-col">
       <div className="flex items-center justify-between mb-1">
-        <div className="flex items-center gap-1.5">
-          <span className="text-amber-300 text-base leading-none">☀</span>
-          <p className="text-[10px] font-semibold tracking-[0.14em] uppercase text-slate-500">Sol</p>
+        <div className="flex items-center gap-2">
+          <span className="w-6 h-6 rounded-lg flex items-center justify-center text-amber-300 bg-amber-400/10">
+            <Icono n="sol" size={14} />
+          </span>
+          <p className="label-caps">Sol</p>
         </div>
         <p className="text-[11px] text-slate-500">
           Día <span className="text-slate-300 font-semibold">{horas}h {mins.toString().padStart(2,'0')}m</span>
@@ -325,8 +353,8 @@ function SolCard({ sunriseTs, sunsetTs, sunrise, sunset, nowMs }: {
         )}
 
         {/* Labels sunrise/sunset */}
-        <text x="10" y="68"  textAnchor="middle" fill="#94a3b8" fontSize="9" fontFamily="system-ui">↑ {sunrise}</text>
-        <text x="190" y="68" textAnchor="middle" fill="#94a3b8" fontSize="9" fontFamily="system-ui">↓ {sunset}</text>
+        <text x="10" y="68"  textAnchor="middle" fill="#94a3b8" fontSize="9" fontFamily="inherit" fontWeight="600">↑ {sunrise}</text>
+        <text x="190" y="68" textAnchor="middle" fill="#94a3b8" fontSize="9" fontFamily="inherit" fontWeight="600">↓ {sunset}</text>
       </svg>
     </div>
   )
@@ -348,7 +376,7 @@ function BarometroCard({ hPa, tendencia }: { hPa: number; tendencia: TendenciaPr
   const pct = Math.min(100, Math.max(0, ((hPa - 980) / 60) * 100))
 
   return (
-    <div className="card-glass rounded-2xl px-4 py-3 flex items-center gap-3">
+    <div className="card-glass rounded-3xl px-4 py-3.5 flex items-center gap-3">
       {/* Mini gauge arc */}
       <svg width="52" height="30" viewBox="0 0 52 30" className="shrink-0">
         {/* Background arc */}
@@ -362,14 +390,14 @@ function BarometroCard({ hPa, tendencia }: { hPa: number; tendencia: TendenciaPr
           strokeLinecap="round"
           strokeDasharray={`${pct * 0.69} 100`}
         />
-        <text x="26" y="27" textAnchor="middle" fill="white" fontSize="9" fontWeight="700" fontFamily="system-ui">
+        <text x="26" y="27" textAnchor="middle" fill="white" fontSize="9.5" fontWeight="800" fontFamily="inherit">
           {hPa.toFixed(0)}
         </text>
       </svg>
 
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-1.5">
-          <p className="text-[10px] font-semibold tracking-[0.14em] uppercase text-slate-500">Presión</p>
+          <p className="label-caps">Presión</p>
           <span className="text-[10px] font-mono text-slate-500">hPa</span>
         </div>
         <p className="text-[11px] text-slate-400 leading-tight mt-0.5">{fishTip}</p>
@@ -581,6 +609,26 @@ function App() {
     catch { return false }
   })
   const appUpdate = useAppUpdate()
+  const [bitacoraTab,  setBitacoraTab]  = useState<SubTabBitacora | undefined>(undefined)
+  const [fichaEspecie, setFichaEspecie] = useState<Especie | null>(null)
+
+  function irABitacora(sub: SubTabBitacora) {
+    setBitacoraTab(sub)
+    setTab('salidas')
+  }
+
+  // Nivel y logros (se recalcula al volver al inicio)
+  const progreso = useMemo(() => {
+    const ctx = { capturas: getCapturas(), tracks: getTracks(), spots: getSpots() }
+    const logros = evaluarLogros(ctx)
+    const vistos = getLogrosVistos()
+    return {
+      nivel:   calcularNivel(ctx, logros),
+      nuevos:  logros.some(l => l.desbloqueado && !vistos.has(l.id)),
+      capturas: ctx.capturas,
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab])
 
   function cerrarNotas() {
     try { localStorage.setItem('notasVersionVistas', APP_VERSION) } catch {}
@@ -681,7 +729,7 @@ function App() {
 
       {/* ── INICIO ─────────────────────────────────── */}
       {tab === 'inicio' && (
-        <div className="fixed inset-0 bottom-nav flex flex-col bg-[#0B1928]">
+        <div className="fixed inset-0 bottom-nav flex flex-col">
 
           <AppHeader
             fecha={hoy}
@@ -724,11 +772,19 @@ function App() {
           <AlertaBanner alertas={alertas} />
 
           {/* CONDICIONES DE PESCA */}
-          <Card title="Condiciones de Pesca">
-            <div className="flex items-center gap-0">
+          <Card title="Condiciones de pesca" icon={<Icono n="anzuelo" size={14} />} accent={condiciones.color}
+                className="relative overflow-hidden"
+                headerExtra={
+                  <button onClick={() => setScoreOpen(true)} className="text-[11px] font-bold text-slate-400 flex items-center gap-0.5 press">
+                    Detalle <Icono n="flecha" size={12} stroke={2.4} />
+                  </button>
+                }>
+            <div className="absolute -right-16 -top-20 w-56 h-56 rounded-full blur-3xl pointer-events-none opacity-25"
+                 style={{ background: condiciones.color }} />
+            <div className="flex items-center gap-0 relative">
               <button
                 onClick={() => setScoreOpen(true)}
-                className="shrink-0 flex flex-col items-center pr-3 active:opacity-70"
+                className="shrink-0 flex flex-col items-center pr-3 press"
               >
                 <GaugePesca score={condiciones.score} color={condiciones.color} etiqueta={condiciones.etiqueta} />
                 <p className="text-[11px] text-slate-500 text-center max-w-[100px] leading-tight -mt-1">
@@ -746,12 +802,18 @@ function App() {
 
           {/* MEJOR VENTANA DE PESCA */}
           {ventanas.length > 0 && (
-            <Card title="Mejor Ventana de Pesca">
+            <Card title="Mejor ventana de pesca" icon={<Icono n="reloj" size={14} />}>
               <div className="grid grid-cols-2 gap-2">
                 {ventanas.map((v, i) => <VentanaCard key={i} v={v} />)}
               </div>
             </Card>
           )}
+
+          {/* NIVEL DEL PESCADOR */}
+          <NivelMini nivel={progreso.nivel} logrosNuevos={progreso.nuevos} onClick={() => irABitacora('logros')} />
+
+          {/* ESPECIES EN TEMPORADA */}
+          <TemporadaCard onAbrir={setFichaEspecie} onVerTodas={() => irABitacora('especies')} />
 
           {/* PERIODOS SOLUNARES */}
           {solunar.proximos.length > 0 && (
@@ -769,8 +831,8 @@ function App() {
               onClick={() => setTab('clima')}
               className="text-left transition-opacity active:opacity-70"
             >
-              <Card title="Pronóstico" headerExtra={
-                <span className="text-[10px] text-slate-500 flex items-center gap-1">
+              <Card title="Pronóstico" icon={<Icono n="termometro" size={14} />} accent="#7DD3FC" headerExtra={
+                <span className="text-[11px] font-bold text-slate-400 flex items-center gap-1">
                   Ver más
                   <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M9 6l6 6-6 6"/>
@@ -803,7 +865,7 @@ function App() {
           )}
 
           {/* MAREA con gráfico */}
-          <Card title="Marea">
+          <Card title="Marea" icon={<Icono n="olas" size={14} />}>
             {marea.loading && <p className="text-slate-500 text-xs">Cargando…</p>}
             {marea.error && <p className="text-red-400 text-xs">Sin datos de marea</p>}
             {!marea.loading && !marea.error && marea.unsupported && (
@@ -897,16 +959,16 @@ function App() {
 
           {/* LUNA + VIENTO */}
           <div className="grid grid-cols-2 gap-3">
-            <section className="card-glass rounded-2xl p-4 flex flex-col gap-2">
-              <h2 className="text-[11px] font-semibold tracking-[0.14em] uppercase text-slate-500 select-none">Luna</h2>
+            <section className="card-glass rounded-3xl p-4 flex flex-col gap-2">
+              <h2 className="label-caps select-none">Luna</h2>
               <MoonPhaseIcon edadDias={luna.edadDias} size={40} />
               <p className="text-[13px] font-semibold text-slate-200 leading-snug">{luna.fase}</p>
               <p className="text-xs text-slate-500">{Math.round(luna.iluminacion * 100)}% iluminada</p>
             </section>
 
-            <section className="card-glass rounded-2xl p-4 flex flex-col gap-2">
+            <section className="card-glass rounded-3xl p-4 flex flex-col gap-2">
               <div className="flex items-center justify-between">
-                <h2 className="text-[11px] font-semibold tracking-[0.14em] uppercase text-slate-500 select-none">Viento</h2>
+                <h2 className="label-caps select-none">Viento</h2>
                 <span className="text-[9px] text-slate-600 font-mono">km/h</span>
               </div>
               {viento.loading && <p className="text-slate-500 text-xs">Cargando…</p>}
@@ -937,10 +999,18 @@ function App() {
           <button
             type="button"
             onClick={() => setTab('mapa')}
-            className="mt-2 w-full rounded-2xl py-4 text-base font-semibold tracking-wide text-slate-900 transition-opacity active:opacity-80"
-            style={{ background: 'linear-gradient(135deg, #00D1BD 0%, #00967F 100%)' }}
+            className="mt-1 w-full rounded-2xl py-4 text-[15px] font-bold btn-marea press flex items-center justify-center gap-2"
           >
+            <Icono n="brujula" size={18} stroke={2.2} />
             Iniciar salida
+          </button>
+          <button
+            type="button"
+            onClick={() => irABitacora('capturas')}
+            className="w-full rounded-2xl py-3.5 text-[14px] font-bold text-amber-200 border border-sol/30 bg-sol/10 press flex items-center justify-center gap-2"
+          >
+            <Icono n="pez" size={17} />
+            Ir a mi bitácora
           </button>
 
           </div>{/* /max-w-md */}
@@ -971,6 +1041,7 @@ function App() {
       {tab === 'salidas' && (
         <div className="fixed inset-0 bottom-nav flex flex-col">
           <Salidas
+            subTabInicial={bitacoraTab}
             onIniciarSalida={() => setTab('mapa')}
             locationName={location.name}
             onLocationClick={() => setPickerOpen(true)}
@@ -1035,7 +1106,19 @@ function App() {
       )}
 
       {/* ── NAV ────────────────────────────────────── */}
-      <BottomNav active={tab} onChange={setTab} />
+      {fichaEspecie && (
+        <EspecieSheet
+          especie={fichaEspecie}
+          capturas={progreso.capturas.filter(c => especieDeCaptura(c)?.id === fichaEspecie.id)}
+          onCerrar={() => setFichaEspecie(null)}
+        />
+      )}
+
+      <BottomNav
+        active={tab}
+        onChange={t => { if (t === 'salidas') setBitacoraTab(undefined); setTab(t) }}
+        aviso={{ salidas: progreso.nuevos && tab !== 'salidas' }}
+      />
     </div>
   )
 }

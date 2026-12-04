@@ -14,8 +14,8 @@ export function ActualizarModal({
   update, progreso, instalando, error, onInstalar, onCerrar,
 }: Props) {
   return createPortal(
-    <div className="fixed inset-0 z-[300] flex items-end justify-center bg-black/60 backdrop-blur-sm">
-      <div className="w-full max-w-md bg-[#0E1F38] rounded-t-3xl pb-safe flex flex-col">
+    <div className="fixed inset-0 z-[300] flex items-end justify-center bg-black/60 backdrop-blur-sm animate-fade-in">
+      <div className="w-full max-w-md bg-[#0E1F38] rounded-t-[28px] animate-sheet-up border-t border-white/[0.08] pb-safe flex flex-col">
 
         {/* Handle */}
         <div className="pt-3 pb-1 flex justify-center shrink-0">
@@ -84,8 +84,7 @@ export function ActualizarModal({
           {!instalando ? (
             <button
               onClick={onInstalar}
-              className="w-full py-4 rounded-2xl text-base font-semibold text-slate-900 active:opacity-80"
-              style={{ background: 'linear-gradient(135deg,#00D1BD 0%,#00967F 100%)' }}
+              className="w-full py-4 rounded-2xl text-base font-semibold btn-marea active:opacity-80"
             >
               Descargar e instalar
             </button>

@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { AppHeader } from '../components/AppHeader'
+import { Icono, Segmentado } from '../components/ui'
 import { wmoEmoji, wmoLabel, type DiaPronostico } from '../hooks/usePronostico'
 import { colorViento, type HoraViento } from '../hooks/useWindHourly'
 import type { FishingLocation } from '../data/locations'
@@ -66,35 +67,38 @@ const CAPAS: { id: Capa; label: string; Icon: () => React.ReactElement }[] = [
 //  Día expandido (lista vertical, mucho más legible)
 // ─────────────────────────────────────────────────────────────
 
-function DiaCard({ dia, isHoy }: { dia: DiaPronostico; isHoy: boolean }) {
+function DiaCard({ dia, isHoy, rango }: { dia: DiaPronostico; isHoy: boolean; rango: [number, number] }) {
+  const [lo, hi] = rango
+  const span  = Math.max(1, hi - lo)
+  const left  = ((dia.tempMin - lo) / span) * 100
+  const width = Math.max(6, ((dia.tempMax - dia.tempMin) / span) * 100)
+  const kmh   = Math.round(dia.vientoKts * 1.852)
   return (
-    <div className={`card-glass rounded-2xl p-3 flex items-center gap-3 ${isHoy ? 'border-teal-500/30' : ''}`}>
-      <span className="text-[32px] leading-none">{wmoEmoji(dia.wmoCode)}</span>
-
-      <div className="flex-1 min-w-0">
-        <p className={`text-[11px] font-bold tracking-[0.18em] uppercase ${isHoy ? 'text-teal-400' : 'text-slate-400'}`}>
-          {isHoy ? 'Hoy' : dia.diaSemana}
-        </p>
-        <p className="text-[12px] text-slate-500 truncate">{wmoLabel(dia.wmoCode)}</p>
-        {dia.sunrise && dia.sunset && (
-          <p className="text-[10px] text-slate-600 mt-0.5 font-mono">
-            ☀ {dia.sunrise} – {dia.sunset}
-          </p>
-        )}
+    <div className={`card-glass rounded-2xl px-3.5 py-3 flex items-center gap-3 ${isHoy ? 'border-marea/30!' : ''}`}>
+      <div className="w-11 h-11 rounded-xl bg-white/[0.04] border border-white/[0.05] flex items-center justify-center shrink-0">
+        <span className="text-[26px] leading-none">{wmoEmoji(dia.wmoCode)}</span>
       </div>
 
-      <div className="flex flex-col items-end gap-0.5 shrink-0">
-        <div className="flex items-baseline gap-1">
-          <span className="text-[18px] font-mono font-semibold text-slate-100 tabular-nums">{dia.tempMax}°</span>
-          <span className="text-[12px] text-slate-500 tabular-nums">{dia.tempMin}°</span>
+      <div className="w-[88px] min-w-0 shrink-0">
+        <p className={`text-[13px] font-extrabold ${isHoy ? 'text-marea' : 'text-slate-100'}`}>
+          {isHoy ? 'Hoy' : dia.diaSemana}
+        </p>
+        <p className="text-[11px] text-slate-500 truncate leading-tight">{wmoLabel(dia.wmoCode)}</p>
+      </div>
+
+      {/* Rango de temperatura relativo a la semana */}
+      <div className="flex-1 flex items-center gap-2 min-w-0">
+        <span className="text-[12px] font-mono text-slate-500 w-7 text-right">{dia.tempMin}°</span>
+        <div className="flex-1 h-1.5 rounded-full bg-white/[0.06] relative overflow-hidden">
+          <div className="absolute top-0 bottom-0 rounded-full"
+               style={{ left: `${left}%`, width: `${width}%`, background: 'linear-gradient(90deg, #5EC8F2, #FCD34D, #F97316)' }} />
         </div>
-        <div className="flex items-center gap-1">
-          <svg viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="#64748b" strokeWidth="2">
-            <path d="M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2"/>
-            <path d="M9.6 4.6A2 2 0 1 1 11 8H2"/>
-          </svg>
-          <span className="text-[10px] font-mono text-slate-500 tabular-nums">{Math.round(dia.vientoKts * 1.852)} km/h</span>
-        </div>
+        <span className="text-[13px] font-mono font-semibold text-slate-100 w-7">{dia.tempMax}°</span>
+      </div>
+
+      <div className="flex flex-col items-end shrink-0 w-12">
+        <span className="text-[12px] font-mono font-semibold tabular-nums" style={{ color: colorViento(dia.vientoKts) }}>{kmh}</span>
+        <span className="text-[9px] text-slate-600 font-semibold">km/h</span>
       </div>
     </div>
   )
@@ -110,9 +114,9 @@ function VientoHorarioExpandido({ horas }: { horas: HoraViento[] }) {
   const BAR_H = 88
 
   return (
-    <section className="card-glass rounded-2xl p-4">
+    <section className="card-glass rounded-3xl p-4">
       <div className="flex items-center justify-between mb-3">
-        <h2 className="text-[11px] font-semibold tracking-[0.14em] uppercase text-slate-500">
+        <h2 className="label-caps">
           Viento próximas {horas.length}h
         </h2>
         <span className="text-[10px] text-slate-600">km/h</span>
@@ -129,8 +133,8 @@ function VientoHorarioExpandido({ horas }: { horas: HoraViento[] }) {
               </span>
               <div className="w-full flex items-end justify-center" style={{ height: BAR_H }}>
                 <div
-                  className="w-4 rounded-t-md transition-all"
-                  style={{ height: `${Math.max(2, heightPct)}%`, background: color }}
+                  className="w-3.5 rounded-full transition-all"
+                  style={{ height: `${Math.max(4, heightPct)}%`, background: `linear-gradient(180deg, ${color}, ${color}55)`, boxShadow: `0 0 8px -2px ${color}` }}
                 />
               </div>
               <svg viewBox="0 0 16 16" width="12" height="12"
@@ -195,16 +199,16 @@ function MapaWindy({ location }: { location: FishingLocation }) {
   return (
     <div className="flex flex-col w-full h-full">
       {/* Selector de capa */}
-      <div className="px-4 pt-3 pb-3 flex gap-2 overflow-x-auto shrink-0">
+      <div className="px-4 pt-3 pb-3 flex gap-2 overflow-x-auto no-scrollbar shrink-0">
         {CAPAS.map(({ id, label, Icon }) => (
           <button
             key={id}
             type="button"
             onClick={() => setCapa(id)}
-            className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition-colors ${
+            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-full text-[13px] font-bold whitespace-nowrap transition-colors press ${
               capa === id
-                ? 'bg-teal-500 text-slate-900'
-                : 'bg-slate-800/80 text-slate-400 hover:bg-slate-700 hover:text-slate-200'
+                ? 'btn-marea'
+                : 'bg-white/[0.04] border border-white/[0.08] text-slate-400 hover:text-slate-200'
             }`}
           >
             <Icon />
@@ -234,7 +238,7 @@ export function Clima({ location, onLocationClick, pronostico, vientoHorario }: 
   const [vista, setVista] = useState<Vista>('detalle')
 
   return (
-    <div className="flex flex-col h-full bg-[#0B1928]">
+    <div className="flex flex-col h-full">
       <AppHeader
         titulo="Clima"
         locationName={location.name}
@@ -242,22 +246,15 @@ export function Clima({ location, onLocationClick, pronostico, vientoHorario }: 
       />
 
       {/* Toggle Detalle / Mapa */}
-      <div className="shrink-0 px-4 pt-3 pb-1">
-        <div className="flex bg-white/[0.04] rounded-2xl p-1 gap-1">
-          {(['detalle', 'mapa'] as Vista[]).map(v => (
-            <button
-              key={v}
-              onClick={() => setVista(v)}
-              className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl text-sm font-semibold transition-all ${
-                vista === v
-                  ? 'bg-teal-500/20 text-teal-300 border border-teal-500/30'
-                  : 'text-slate-500 hover:text-slate-300'
-              }`}
-            >
-              {v === 'detalle' ? 'Pronóstico' : 'Mapa Windy'}
-            </button>
-          ))}
-        </div>
+      <div className="shrink-0 px-4 pt-3 pb-1 max-w-md mx-auto w-full">
+        <Segmentado<Vista>
+          activo={vista}
+          onChange={setVista}
+          items={[
+            { id: 'detalle', label: 'Pronóstico',  icono: <Icono n="termometro" size={15} /> },
+            { id: 'mapa',    label: 'Mapa Windy', icono: <Icono n="mapa" size={15} /> },
+          ]}
+        />
       </div>
 
       {/* Contenido */}
@@ -266,7 +263,9 @@ export function Clima({ location, onLocationClick, pronostico, vientoHorario }: 
           <div className="max-w-md mx-auto w-full px-4 pt-3 pb-6 flex flex-col gap-3">
 
             {pronostico.loading && (
-              <p className="text-slate-500 text-sm text-center py-8">Cargando pronóstico…</p>
+              <div className="flex flex-col gap-2 pt-1">
+                {Array.from({ length: 5 }, (_, i) => <div key={i} className="h-[66px] rounded-2xl skeleton" />)}
+              </div>
             )}
             {pronostico.error && (
               <p className="text-red-400 text-sm text-center py-8">Sin datos: {pronostico.error}</p>
@@ -275,11 +274,12 @@ export function Clima({ location, onLocationClick, pronostico, vientoHorario }: 
             {/* Días */}
             {pronostico.dias.length > 0 && (
               <section className="flex flex-col gap-2">
-                <h2 className="text-[11px] font-semibold tracking-[0.14em] uppercase text-slate-500 px-1">
+                <h2 className="label-caps px-1">
                   Próximos {pronostico.dias.length} días
                 </h2>
                 {pronostico.dias.map((d, i) => (
-                  <DiaCard key={d.fecha} dia={d} isHoy={i === 0} />
+                  <DiaCard key={d.fecha} dia={d} isHoy={i === 0}
+                           rango={[Math.min(...pronostico.dias.map(x => x.tempMin)), Math.max(...pronostico.dias.map(x => x.tempMax))]} />
                 ))}
               </section>
             )}

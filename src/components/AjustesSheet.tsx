@@ -43,7 +43,7 @@ export function AjustesSheet({
       onClick={e => { if (e.target === e.currentTarget) onCerrar() }}
     >
       <div
-        className="bg-[#0E1F38] rounded-t-3xl flex flex-col max-h-[88vh] overflow-hidden"
+        className="bg-[#0E1F38] rounded-t-[28px] animate-sheet-up border-t border-white/[0.08] flex flex-col max-h-[88vh] overflow-hidden"
         onClick={e => e.stopPropagation()}
       >
         {/* Handle */}
@@ -96,9 +96,8 @@ export function AjustesSheet({
                 <button
                   onClick={onInstalar}
                   disabled={instalando}
-                  className="w-full py-3.5 rounded-2xl text-sm font-semibold text-slate-900 disabled:opacity-50
+                  className="w-full py-3.5 rounded-2xl text-sm font-semibold btn-marea disabled:opacity-50
                              flex items-center justify-center gap-2"
-                  style={{ background: 'linear-gradient(135deg,#00D1BD 0%,#00967F 100%)' }}
                 >
                   {instalando ? (
                     <>
@@ -171,6 +170,7 @@ export function AjustesSheet({
               <Row label="Datos de marea"   value="Open-Meteo" />
               <Row label="Pronóstico"       value="Open-Meteo · ECMWF" />
               <Row label="Mapas"            value="OSM · ESRI · CartoDB" />
+              <Row label="Fotos de especies" value="iNaturalist · CC" />
             </div>
           </section>
 

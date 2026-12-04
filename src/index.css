@@ -1,10 +1,42 @@
 @import "tailwindcss";
+@import "@fontsource-variable/manrope";
+@import "@fontsource-variable/jetbrains-mono";
+
+/* ── Tema Tailwind ────────────────────────────────── */
+@theme {
+  --font-sans: "Manrope Variable", system-ui, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, "SFMono-Regular", monospace;
+
+  /* Paleta propia */
+  --color-abismo:  #060D18;
+  --color-fondo:   #0B1928;
+  --color-panel:   #0E1F38;
+  --color-marea:   #00D1BD;
+  --color-marea-2: #00967F;
+  --color-sol:     #F5B82E;
+  --color-coral:   #F87171;
+
+  --animate-sheet-up: sheet-up 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-fade-in:  fade-in 0.25s ease-out both;
+  --animate-pop-in:   pop-in 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  --animate-rise:     rise 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-shimmer:  shimmer 1.6s linear infinite;
+
+  @keyframes sheet-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
+  @keyframes fade-in  { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes pop-in   { 0% { opacity: 0; transform: scale(0.85); } 100% { opacity: 1; transform: scale(1); } }
+  @keyframes rise     { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes shimmer  { from { background-position: -200% 0; } to { background-position: 200% 0; } }
+}
 
 /* ── Design tokens ────────────────────────────────── */
 :root {
-  --card-bg:     rgba(10, 24, 48, 0.72);
+  --card-bg:     linear-gradient(180deg, rgba(16, 34, 62, 0.78) 0%, rgba(10, 24, 46, 0.78) 100%);
   --card-border: rgba(255, 255, 255, 0.07);
-  --card-shadow: 0 4px 28px rgba(0, 0, 0, 0.4), 0 1px 0 rgba(255,255,255,0.04) inset;
+  --card-shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(255,255,255,0.05) inset;
+
+  --grad-marea: linear-gradient(135deg, #1BE3CF 0%, #00B3A0 50%, #00877A 100%);
+  --grad-sol:   linear-gradient(135deg, #FCD34D 0%, #F5A623 55%, #D97706 100%);
 
   /* Safe-area (notch/status-bar arriba, gesture/3-button nav abajo).
      En navegadores sin notch los env() son 0. */
@@ -15,19 +47,57 @@
 
   /* Altura del bottom-nav real (chrome + safe-area). Se usa como `bottom`
      de los contenedores fijos de cada tab para no quedar tapados. */
-  --nav-base: 56px;
+  --nav-base: 62px;
   --nav-h:    calc(var(--nav-base) + var(--safe-bottom));
 }
 
-/* ── Glassmorphism card utility ───────────────────── */
+/* ── Utilidades ───────────────────────────────────── */
 @layer utilities {
   .card-glass {
     background: var(--card-bg);
     border: 1px solid var(--card-border);
     box-shadow: var(--card-shadow);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
   }
+
+  /* Rótulo de sección: versalitas finas */
+  .label-caps {
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: rgb(100 116 139);
+  }
+
+  .btn-marea {
+    background: var(--grad-marea);
+    color: #06201D;
+    box-shadow: 0 8px 24px -10px rgba(0, 209, 189, 0.65), inset 0 1px 0 rgba(255,255,255,0.35);
+  }
+  .btn-sol {
+    background: var(--grad-sol);
+    color: #2A1703;
+    box-shadow: 0 8px 24px -10px rgba(245, 166, 35, 0.6), inset 0 1px 0 rgba(255,255,255,0.35);
+  }
+
+  /* Feedback táctil */
+  .press { transition: transform 0.15s ease, opacity 0.15s ease; }
+  .press:active { transform: scale(0.97); opacity: 0.85; }
+
+  .text-gradient-marea {
+    background: linear-gradient(135deg, #5EF2E1, #00B3A0);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+
+  .skeleton {
+    background: linear-gradient(90deg, rgba(255,255,255,0.03) 25%, rgba(255,255,255,0.08) 50%, rgba(255,255,255,0.03) 75%);
+    background-size: 200% 100%;
+    animation: var(--animate-shimmer);
+  }
+
+  .no-scrollbar { scrollbar-width: none; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
 
   /* Padding seguro top/bottom */
   .pt-safe   { padding-top:    var(--safe-top); }
@@ -36,30 +106,88 @@
   .pb-nav    { padding-bottom: var(--nav-h); }
   .bottom-nav { bottom: var(--nav-h); }
   .h-nav-bar  { height: var(--nav-h); }
+  .pb-sheet  { padding-bottom: calc(var(--safe-bottom) + 1.25rem); }
 }
 
-/* ── Base ─────────────────────────────────────────── */
+/* ── Estética de fotos de especies ─────────────────
+   Todas las fotos pasan por el mismo "revelado": contraste y saturación
+   contenidos, virado frío hacia el teal/azul de la app, viñeta y fundido
+   inferior al azul profundo. Así fotos de distintos autores se ven como
+   una misma colección. */
+.foto-app { position: relative; overflow: hidden; isolation: isolate; background: #0B1928; }
+.foto-app > img {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover;
+  filter: saturate(0.92) contrast(1.08) brightness(0.92) sepia(0.08) hue-rotate(-6deg);
+  transition: opacity 0.6s ease, transform 0.8s ease, filter 0.4s ease;
+}
+.foto-app .tinte {
+  position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(160deg, rgba(0, 209, 189, 0.18) 0%, rgba(14, 37, 72, 0.12) 45%, rgba(245, 184, 46, 0.10) 100%);
+  mix-blend-mode: soft-light;
+}
+.foto-app .vineta {
+  position: absolute; inset: 0; pointer-events: none;
+  background:
+    radial-gradient(120% 90% at 50% 40%, transparent 55%, rgba(6, 13, 24, 0.55) 100%),
+    linear-gradient(180deg, rgba(6, 13, 24, 0) 45%, rgba(6, 13, 24, 0.88) 100%);
+}
+.foto-app.bloqueada > img { filter: grayscale(1) brightness(0.45) contrast(1.1); }
+.foto-app.bloqueada svg   { filter: grayscale(1) brightness(0.55); }
+
+/* ── Popups de Leaflet ────────────────────────────── */
+.popup-pesca .leaflet-popup-content-wrapper {
+  background: rgba(11, 25, 40, 0.96);
+  color: #E2EDF8;
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 16px;
+  box-shadow: 0 12px 30px -8px rgba(0,0,0,0.6);
+  font-family: var(--font-sans);
+}
+.popup-pesca .leaflet-popup-tip { background: rgba(11, 25, 40, 0.96); }
+.popup-pesca .leaflet-popup-close-button { color: #64748b !important; }
+.leaflet-control-scale-line {
+  background: rgba(6, 13, 24, 0.7) !important;
+  color: #94a3b8 !important;
+  border-color: rgba(148, 163, 184, 0.5) !important;
+  font-family: var(--font-mono);
+}
+.leaflet-control-attribution {
+  background: rgba(6, 13, 24, 0.55) !important;
+  color: #64748b !important;
+  font-size: 9px !important;
+}
+.leaflet-control-attribution a { color: #94a3b8 !important; }
+
+/* ── Base (en capa base para no pisar utilidades de Tailwind) ── */
+@layer base {
 html, body, #root {
   margin: 0;
   padding: 0;
   min-height: 100svh;
-  /* Fondo degradado: azul-profundo en gradiente náutico */
   background-color: #0B1928;
   background-image:
-    linear-gradient(165deg,
-      #0E2548 0%,
-      #0B1F3A 30%,
-      #091729 65%,
-      #060D18 100%
-    );
+    radial-gradient(60% 40% at 85% 0%, rgba(0, 209, 189, 0.08) 0%, transparent 70%),
+    radial-gradient(50% 35% at 0% 30%, rgba(59, 130, 246, 0.06) 0%, transparent 70%),
+    linear-gradient(165deg, #0E2548 0%, #0B1F3A 30%, #091729 65%, #060D18 100%);
   background-attachment: fixed;
   color: #E2EDF8;
-  font-family: system-ui, "Segoe UI", Roboto, sans-serif;
+  font-family: var(--font-sans);
+  font-feature-settings: "ss01", "cv11";
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
 }
 
 button { font: inherit; }
+input, textarea, select { font: inherit; }
+
+.font-mono { font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
 
 /* Scrollbar discreta en mobile */
 * { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.1) transparent; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+}

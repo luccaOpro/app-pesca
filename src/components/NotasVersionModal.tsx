@@ -1,4 +1,5 @@
 import { createPortal } from 'react-dom'
+import { Icono } from './ui'
 import type { NotaVersion } from '../lib/version'
 
 interface Props {
@@ -8,16 +9,16 @@ interface Props {
 
 export function NotasVersionModal({ notas, onCerrar }: Props) {
   return createPortal(
-    <div className="fixed inset-0 z-[400] flex items-center justify-center bg-black/70 backdrop-blur-sm px-6">
-      <div className="w-full max-w-sm bg-[#0E1F38] rounded-3xl p-6 flex flex-col gap-5 shadow-2xl">
+    <div className="fixed inset-0 z-[400] flex items-center justify-center bg-black/70 backdrop-blur-sm px-6 animate-fade-in">
+      <div className="w-full max-w-sm bg-[#0E1F38] rounded-3xl p-6 animate-pop-in border border-white/[0.08] flex flex-col gap-5 shadow-2xl">
 
         {/* Icon + título */}
         <div className="flex flex-col items-center gap-3 text-center">
           <div
-            className="w-16 h-16 rounded-2xl flex items-center justify-center text-3xl"
-            style={{ background: 'linear-gradient(135deg,#00D1BD 0%,#00967F 100%)' }}
+            className="w-16 h-16 rounded-2xl flex items-center justify-center text-3xl btn-marea"
+            
           >
-            🎣
+            <Icono n="anzuelo" size={30} stroke={2} />
           </div>
           <div className="flex flex-col gap-1">
             <span className="inline-block text-[10px] font-bold tracking-[0.18em] uppercase text-teal-400 px-2.5 py-0.5 rounded-full bg-teal-500/15 border border-teal-500/30">
@@ -42,8 +43,7 @@ export function NotasVersionModal({ notas, onCerrar }: Props) {
         {/* Botón */}
         <button
           onClick={onCerrar}
-          className="w-full py-4 rounded-2xl text-base font-semibold text-slate-900 active:opacity-80"
-          style={{ background: 'linear-gradient(135deg,#00D1BD 0%,#00967F 100%)' }}
+          className="w-full py-4 rounded-2xl text-base font-semibold btn-marea active:opacity-80"
         >
           ¡Entendido!
         </button>

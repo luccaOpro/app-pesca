@@ -41,11 +41,11 @@ const FACTOR_ICONS: Record<string, React.ReactElement> = {
 export function ScoreModal({ condiciones, onCerrar }: Props) {
   return createPortal(
     <div
-      className="fixed inset-0 z-[300] flex items-end justify-center bg-black/60 backdrop-blur-sm"
+      className="fixed inset-0 z-[300] flex items-end justify-center bg-black/60 backdrop-blur-sm animate-fade-in"
       onClick={onCerrar}
     >
       <div
-        className="w-full max-w-md bg-[#0E1F38] rounded-t-3xl pb-safe flex flex-col"
+        className="w-full max-w-md bg-[#0E1F38] rounded-t-[28px] animate-sheet-up border-t border-white/[0.08] pb-safe flex flex-col"
         onClick={e => e.stopPropagation()}
       >
         {/* Handle */}

@@ -144,7 +144,7 @@ function crearIconoMOB(): L.DivIcon {
 function useReloj(): string {
   const fmt = () =>
     new Date().toLocaleTimeString('es-AR', {
-      hour: '2-digit', minute: '2-digit', second: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
     })
   const [hora, setHora] = useState(fmt)
   useEffect(() => {
@@ -642,7 +642,7 @@ export function MapaNautico({ onTrackGuardado, onVerSalidas }: Props) {
           className="absolute left-3 z-[1000]"
           style={{ top: 'calc(var(--safe-top) + 0.75rem)' }}
         >
-          <div className="flex items-center gap-1.5 bg-black/70 backdrop-blur-sm rounded-full px-2.5 py-1.5">
+          <div className="flex items-center gap-1.5 bg-[#0B1928]/80 border border-white/10 backdrop-blur-md shadow-[0_6px_18px_-6px_rgba(0,0,0,0.7)] rounded-full px-2.5 py-1.5">
             <span className={`w-2 h-2 rounded-full shrink-0 ${
               hayGPS    ? 'bg-teal-400 animate-pulse' :
               gps.error ? 'bg-red-500' :
@@ -686,8 +686,8 @@ export function MapaNautico({ onTrackGuardado, onVerSalidas }: Props) {
           <button
             onClick={centrarEnPosicion}
             disabled={!hayGPS}
-            className={`w-9 h-9 rounded-full backdrop-blur-sm flex items-center justify-center transition-colors ${
-              hayGPS ? 'bg-black/70 text-slate-300 hover:text-teal-400' : 'bg-black/40 text-slate-700 cursor-not-allowed'
+            className={`w-10 h-10 rounded-full backdrop-blur-md flex items-center justify-center transition-colors ${
+              hayGPS ? 'bg-[#0B1928]/80 border border-white/10 text-slate-200 hover:text-teal-400 shadow-[0_6px_18px_-6px_rgba(0,0,0,0.7)]' : 'bg-black/40 border border-white/5 text-slate-600 cursor-not-allowed'
             }`}
             title="Centrar en mi posición"
           >
@@ -700,12 +700,12 @@ export function MapaNautico({ onTrackGuardado, onVerSalidas }: Props) {
           <button
             onClick={() => setTrackUp(t => !t)}
             disabled={!hayGPS}
-            className={`w-9 h-9 rounded-full backdrop-blur-sm flex items-center justify-center transition-colors ${
+            className={`w-10 h-10 rounded-full backdrop-blur-md flex items-center justify-center transition-colors ${
               trackUp
                 ? 'bg-teal-500 text-slate-900'
                 : hayGPS
-                  ? 'bg-black/70 text-slate-300 hover:text-teal-400'
-                  : 'bg-black/40 text-slate-700 cursor-not-allowed'
+                  ? 'bg-[#0B1928]/80 border border-white/10 text-slate-200 hover:text-teal-400 shadow-[0_6px_18px_-6px_rgba(0,0,0,0.7)]'
+                  : 'bg-black/40 border border-white/5 text-slate-600 cursor-not-allowed'
             }`}
             title={trackUp ? 'Norte arriba' : 'Rumbo arriba'}
           >
@@ -718,12 +718,12 @@ export function MapaNautico({ onTrackGuardado, onVerSalidas }: Props) {
           {/* Capas del mapa */}
           <button
             onClick={() => setCapasOpen(v => !v)}
-            className={`w-9 h-9 rounded-full backdrop-blur-sm flex items-center justify-center transition-colors ${
+            className={`w-10 h-10 rounded-full backdrop-blur-md flex items-center justify-center transition-colors ${
               capasOpen
                 ? 'bg-teal-500 text-slate-900'
                 : (seamark || capaTile !== 'estandar')
                   ? 'bg-teal-500/30 text-teal-300 border border-teal-500/50'
-                  : 'bg-black/70 text-slate-300 hover:text-teal-400'
+                  : 'bg-[#0B1928]/80 border border-white/10 text-slate-200 hover:text-teal-400 shadow-[0_6px_18px_-6px_rgba(0,0,0,0.7)]'
             }`}
             title="Capas del mapa"
           >
@@ -749,11 +749,11 @@ export function MapaNautico({ onTrackGuardado, onVerSalidas }: Props) {
         <div className="absolute top-1/2 -translate-y-1/2 right-3 mt-24 z-[1000] flex flex-col gap-1.5">
           <button
             onClick={() => mapRef.current?.zoomIn()}
-            className="w-9 h-9 rounded-xl bg-black/70 backdrop-blur-sm flex items-center justify-center text-slate-300 hover:text-teal-400 text-xl font-light leading-none transition-colors"
+            className="w-10 h-10 rounded-xl bg-[#0B1928]/80 border border-white/10 backdrop-blur-md shadow-[0_6px_18px_-6px_rgba(0,0,0,0.7)] flex items-center justify-center text-slate-300 hover:text-teal-400 text-xl font-light leading-none transition-colors"
           >+</button>
           <button
             onClick={() => mapRef.current?.zoomOut()}
-            className="w-9 h-9 rounded-xl bg-black/70 backdrop-blur-sm flex items-center justify-center text-slate-300 hover:text-teal-400 text-xl font-light leading-none transition-colors"
+            className="w-10 h-10 rounded-xl bg-[#0B1928]/80 border border-white/10 backdrop-blur-md shadow-[0_6px_18px_-6px_rgba(0,0,0,0.7)] flex items-center justify-center text-slate-300 hover:text-teal-400 text-xl font-light leading-none transition-colors"
           >−</button>
         </div>
 
@@ -764,7 +764,7 @@ export function MapaNautico({ onTrackGuardado, onVerSalidas }: Props) {
             className={`h-12 px-4 rounded-2xl backdrop-blur-sm font-bold text-[13px] tracking-wider transition-all flex items-center gap-2 ${
               mobActivo
                 ? 'bg-red-500 text-white animate-pulse'
-                : 'bg-black/70 text-red-400 border border-red-500/40 hover:bg-red-500/20'
+                : 'bg-[#0B1928]/80 text-red-400 border border-red-500/50 hover:bg-red-500/20'
             }`}
             title="Hombre al agua"
           >
@@ -788,7 +788,7 @@ export function MapaNautico({ onTrackGuardado, onVerSalidas }: Props) {
 
       {/* ── Panel: guardar spot ───────────────────────────────── */}
       {nuevoSpot && (
-        <div className="shrink-0 bg-[#0B1928]/98 border-t border-white/[0.07] px-4 pt-3 pb-4 flex flex-col gap-2.5">
+        <div className="shrink-0 bg-[#0B1928]/95 backdrop-blur-xl rounded-t-3xl animate-sheet-up border-t border-white/[0.07] px-4 pt-3 pb-4 flex flex-col gap-2.5">
 
           {/* Encabezado */}
           <div className="flex items-center gap-2">
@@ -860,7 +860,7 @@ export function MapaNautico({ onTrackGuardado, onVerSalidas }: Props) {
 
       {/* ── Panel: salida guardada ────────────────────────────── */}
       {!nuevoSpot && ultimaSalida && (
-        <div className="shrink-0 bg-[#0B1928]/98 border-t border-teal-500/20 px-4 pt-4 pb-5 flex flex-col gap-3">
+        <div className="shrink-0 bg-[#0B1928]/95 backdrop-blur-xl rounded-t-3xl animate-sheet-up border-t border-teal-500/20 px-4 pt-4 pb-5 flex flex-col gap-3">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-full bg-teal-500/20 flex items-center justify-center shrink-0">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none"
@@ -913,8 +913,7 @@ export function MapaNautico({ onTrackGuardado, onVerSalidas }: Props) {
             </button>
             <button
               onClick={() => { setUltimaSalida(null); onVerSalidas?.() }}
-              className="flex-[2] py-2.5 rounded-xl text-sm font-semibold text-slate-900 flex items-center justify-center gap-2"
-              style={{ background: 'linear-gradient(135deg,#00D1BD 0%,#00967F 100%)' }}
+              className="flex-[2] py-2.5 rounded-xl text-sm font-semibold btn-marea flex items-center justify-center gap-2"
             >
               <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
                 <path d="M21 3L3 10.53v.98l6.84 2.65L12.48 21h.98L21 3z"/>
@@ -927,7 +926,7 @@ export function MapaNautico({ onTrackGuardado, onVerSalidas }: Props) {
 
       {/* ── Panel: capas ──────────────────────────────────────── */}
       {!nuevoSpot && !ultimaSalida && capasOpen && (
-        <div className="shrink-0 bg-[#0B1928]/98 border-t border-white/[0.07] px-4 pt-3 pb-5 flex flex-col gap-3">
+        <div className="shrink-0 bg-[#0B1928]/95 backdrop-blur-xl rounded-t-3xl animate-sheet-up border-t border-white/[0.07] px-4 pt-3 pb-5 flex flex-col gap-3">
 
           {/* Header */}
           <div className="flex items-center justify-between">
@@ -1135,11 +1134,12 @@ export function MapaNautico({ onTrackGuardado, onVerSalidas }: Props) {
               <button
                 onClick={iniciarGrabacion}
                 disabled={!hayGPS}
-                className="w-full py-3 rounded-2xl text-sm font-semibold
-                           disabled:opacity-35 active:opacity-75
+                className="w-full py-3.5 rounded-2xl text-[15px] font-bold
+                           disabled:opacity-35 press
                            flex items-center justify-center gap-2"
                 style={{
-                  background: hayGPS ? 'linear-gradient(135deg,#00D1BD 0%,#00967F 100%)' : '#1e293b',
+                  background: hayGPS ? 'var(--grad-marea)' : '#1e293b',
+                  boxShadow: hayGPS ? '0 8px 24px -10px rgba(0,209,189,0.65)' : undefined,
                   color: hayGPS ? '#0B1928' : '#64748b',
                 }}
               >
