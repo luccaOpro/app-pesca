@@ -1,6 +1,8 @@
-import { useState, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import type { Especie, Silueta } from '../data/especies'
 import { useFotoEspecie } from '../lib/fotos'
+import { PezSVG } from './pez/PezSVG'
+import { ESPECS } from './pez/especs'
 
 // ─────────────────────────────────────────────────────────────
 //  Ilustración de respaldo (sin conexión / sin foto)
@@ -34,12 +36,30 @@ const CUERPOS: Record<Silueta, { body: string; extra?: string; barbas?: boolean 
   },
 }
 
+const FONDO = 'radial-gradient(80% 60% at 70% 0%, rgba(0,209,189,0.22), transparent 65%), radial-gradient(60% 50% at 10% 100%, rgba(245,184,46,0.08), transparent 70%), linear-gradient(180deg, #15395F 0%, #0B2340 55%, #071526 100%)'
+
 export function IlustracionPez({ especie, className = '' }: { especie: Especie; className?: string }) {
+  const spec = ESPECS[especie.id]
+  // id único por instancia: la misma especie puede aparecer varias veces en
+  // pantalla (tarjeta + ficha) y los degradados SVG no deben chocar
+  const uid = useId().replace(/[^a-zA-Z0-9]/g, '')
+  return (
+    <div className={`${className} overflow-hidden`} style={{ background: FONDO }} aria-hidden>
+      {/* Haces de luz */}
+      <div className="absolute inset-0 pointer-events-none opacity-60"
+           style={{ background: 'repeating-linear-gradient(105deg, rgba(255,255,255,0) 0 38px, rgba(160,240,255,0.05) 38px 52px, rgba(255,255,255,0) 52px 90px)' }} />
+      <div className="absolute" style={{ inset: '3% 4% 18% 4%' }}>
+        {spec ? <PezSVG e={spec} id={`pez-${especie.id}-${uid}`} /> : <SiluetaSimple especie={especie} />}
+      </div>
+    </div>
+  )
+}
+
+function SiluetaSimple({ especie }: { especie: Especie }) {
   const s   = CUERPOS[especie.silueta]
   const gid = `g-${especie.id}`
   const ojoX = especie.silueta === 'bagre' ? 38 : 46
   return (
-    <div className={className} style={{ background: 'radial-gradient(90% 70% at 70% 10%, rgba(0,209,189,0.22), transparent 60%), linear-gradient(180deg, #12345A 0%, #081626 100%)' }} aria-hidden>
     <svg viewBox="-10 -14 220 152" preserveAspectRatio="xMidYMid meet" className="w-full h-full">
       <defs>
         <linearGradient id={`${gid}-pez`} x1="0" y1="0" x2="0" y2="1">
@@ -48,31 +68,10 @@ export function IlustracionPez({ especie, className = '' }: { especie: Especie; 
           <stop offset="100%" stopColor="#E8F1F8" stopOpacity="0.85" />
         </linearGradient>
       </defs>
-      {/* Líneas de agua */}
-      {[22, 104, 114].map(y => (
-        <path key={y} d={`M0 ${y} C 30 ${y - 4}, 50 ${y + 4}, 80 ${y} S 130 ${y - 4}, 160 ${y} S 190 ${y + 3}, 200 ${y}`}
-              fill="none" stroke="#00D1BD" strokeOpacity="0.10" strokeWidth="1" />
-      ))}
-      <g transform="translate(0 0)">
-        {s.extra && <path d={s.extra} fill={especie.color} fillOpacity="0.55" stroke={especie.color} strokeOpacity="0.4" strokeWidth="1" />}
-        <path d={s.body} fill={`url(#${gid}-pez)`} />
-        <path d={s.body} fill="none" stroke="#FFFFFF" strokeOpacity="0.25" strokeWidth="1" />
-        {/* Línea lateral */}
-        <path d="M44 60 C 80 54, 120 54, 156 60" fill="none" stroke="#0B1928" strokeOpacity="0.25" strokeWidth="1.2" />
-        {/* Opérculo */}
-        <path d={`M${ojoX + 14} 48 C ${ojoX + 20} 58, ${ojoX + 20} 68, ${ojoX + 14} 78`} fill="none" stroke="#0B1928" strokeOpacity="0.3" strokeWidth="1.4" />
-        <circle cx={ojoX} cy="56" r="4.2" fill="#0B1928" />
-        <circle cx={ojoX + 1.3} cy="54.8" r="1.3" fill="#FFFFFF" fillOpacity="0.8" />
-        {s.barbas && (
-          <g fill="none" stroke={especie.color} strokeOpacity="0.85" strokeWidth="1.3" strokeLinecap="round">
-            <path d="M26 64 C 14 68, 8 78, 4 90" />
-            <path d="M28 68 C 20 76, 18 86, 16 96" />
-            <path d="M27 60 C 14 56, 8 50, 2 44" />
-          </g>
-        )}
-      </g>
+      {s.extra && <path d={s.extra} fill={especie.color} fillOpacity="0.55" stroke={especie.color} strokeOpacity="0.4" strokeWidth="1" />}
+      <path d={s.body} fill={`url(#${gid}-pez)`} />
+      <circle cx={ojoX} cy="56" r="4.2" fill="#0B1928" />
     </svg>
-    </div>
   )
 }
 

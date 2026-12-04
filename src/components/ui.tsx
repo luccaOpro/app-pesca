@@ -139,9 +139,10 @@ export type NombreIcono =
   | 'hoja' | 'ancla' | 'brujula' | 'reloj' | 'pin' | 'llama' | 'libro'
   | 'calendario' | 'corona' | 'olas' | 'estrella' | 'track' | 'medalla'
   | 'candado' | 'mas' | 'basura' | 'descarga' | 'gps' | 'mapa' | 'flecha'
-  | 'carnada' | 'viento' | 'termometro' | 'gota' | 'buscar' | 'check'
+  | 'carnada' | 'viento' | 'termometro' | 'gota' | 'buscar' | 'check' | 'nube'
 
 const PATHS: Record<NombreIcono, ReactNode> = {
+  nube: <><path d="M17.5 19H7a5 5 0 1 1 1.1-9.88A6 6 0 0 1 19.5 11a4 4 0 0 1-2 8Z"/><path d="m3 3 18 18"/></>,
   anzuelo:    <><circle cx="15" cy="3.5" r="1.5" /><path d="M15 5v9.5a5.5 5.5 0 0 1-11 0V11l3.5 3" /></>,
   pez:        <><path d="M6.5 12s-1.5-6 5-6 10 6 10 6-4.5 6-10 6-5-6-5-6z" /><path d="M2 8.5c1 1.2 2.5 3.5 2.5 3.5S3 14.3 2 15.5" /><circle cx="15.5" cy="11" r="0.9" fill="currentColor" /></>,
   trofeo:     <><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z" /><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3" /></>,

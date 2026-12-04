@@ -13,8 +13,16 @@ export interface UpdateInfo {
   notas?:  string
 }
 
+async function leerVersionRemota(): Promise<UpdateInfo> {
+  const r = await fetch(VERSION_URL, { cache: 'no-store' })
+  if (!r.ok) throw new Error(`HTTP ${r.status}`)
+  const info = await r.json() as UpdateInfo
+  if (typeof info?.version !== 'string' || typeof info.apk_url !== 'string') throw new Error('version.json inválido')
+  return info
+}
+
 function isNewer(remote: string, local: string): boolean {
-  const parse = (v: string) => v.split('.').map(Number)
+  const parse = (v: string) => v.split('.').map(n => Number(n) || 0)
   const [ma, mi, pa] = parse(remote)
   const [la, li, lp] = parse(local)
   if (ma !== la) return ma > la
@@ -30,13 +38,22 @@ export function useAppUpdate() {
   const [checking,   setChecking]   = useState(false)
   const [upToDate,   setUpToDate]   = useState(false)
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const canceladoRef = useRef(false)
 
+  // Al abrir y cada vez que se vuelve a la app (como máximo cada 6 h)
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return
-    fetch(VERSION_URL, { cache: 'no-store' })
-      .then(r => r.json() as Promise<UpdateInfo>)
-      .then(info => { if (isNewer(info.version, APP_VERSION)) setUpdate(info) })
-      .catch(() => {})
+    let ultimo = 0
+    const revisar = () => {
+      if (document.visibilityState !== 'visible' || Date.now() - ultimo < 6 * 3_600_000) return
+      ultimo = Date.now()
+      leerVersionRemota()
+        .then(info => { if (isNewer(info.version, APP_VERSION)) setUpdate(info) })
+        .catch(() => {})
+    }
+    revisar()
+    document.addEventListener('visibilitychange', revisar)
+    return () => document.removeEventListener('visibilitychange', revisar)
   }, [])
 
   async function check() {
@@ -45,8 +62,7 @@ export function useAppUpdate() {
     setUpToDate(false)
     setError(null)
     try {
-      const r    = await fetch(VERSION_URL, { cache: 'no-store' })
-      const info = await r.json() as UpdateInfo
+      const info = await leerVersionRemota()
       if (isNewer(info.version, APP_VERSION)) {
         setUpdate(info)
       } else {
@@ -62,6 +78,7 @@ export function useAppUpdate() {
 
   async function instalar() {
     if (!update) return
+    canceladoRef.current = false
     setInstalando(true)
     setProgreso(0)
     setError(null)
@@ -84,6 +101,8 @@ export function useAppUpdate() {
       clearInterval(timerRef.current!)
       timerRef.current = null
 
+      // El usuario cerró el diálogo mientras se descargaba: no abrir el instalador
+      if (canceladoRef.current) return
       if (response.status !== 200) throw new Error(`HTTP ${response.status}`)
 
       setProgreso(100)
@@ -94,6 +113,7 @@ export function useAppUpdate() {
         directory: Directory.Cache,
       })
 
+      if (canceladoRef.current) return
       await FileOpener.open({
         filePath:        uri,
         contentType:     'application/vnd.android.package-archive',
@@ -101,6 +121,7 @@ export function useAppUpdate() {
       })
     } catch (e) {
       if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null }
+      if (canceladoRef.current) return
       setError('Error al descargar. Verificá tu conexión.')
       console.error(e)
     } finally {
@@ -109,6 +130,7 @@ export function useAppUpdate() {
   }
 
   function cancelar() {
+    canceladoRef.current = true
     if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null }
     setInstalando(false)
     setProgreso(0)

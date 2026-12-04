@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import L from 'leaflet'
+import { tileLayerOffline } from 'leaflet.offline'
 import { LeafletMapa } from '../components/LeafletMapa'
 import { useGPS } from '../hooks/useGPS'
-import { useTracker } from '../hooks/useTracker'
-import { saveTrack, formatDuracion, type Track, type PuntoGPS } from '../lib/tracks'
+import { useTracker, hayGrabacionActiva } from '../hooks/useTracker'
+import { saveTrack, formatDuracion, type Track } from '../lib/tracks'
 import { getSpots, saveSpot, deleteSpot, type Spot, type TipoSpot, TIPOS_SPOT } from '../lib/spots'
 import { getCapturas, type Captura } from '../lib/capturas'
 
@@ -43,6 +44,11 @@ const TILES: Record<CapaTile, {
     url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
     attribution: '© CartoDB', maxZoom: 20, subdomains: 'abcd',
   },
+}
+
+/** Escapa texto del usuario antes de meterlo en el HTML de un popup */
+function esc(s: string): string {
+  return s.replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]!))
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -251,10 +257,12 @@ function MiniCompass({ heading }: { heading: number }) {
 interface Props {
   onTrackGuardado?: (track: Track) => void
   onVerSalidas?:    () => void
+  /** El mapa queda montado en segundo plano para no cortar la grabación */
+  visible?:         boolean
+  onGrabandoChange?: (grabando: boolean) => void
 }
 
-export function MapaNautico({ onTrackGuardado, onVerSalidas }: Props) {
-  const [grabando, setGrabando]       = useState(false)
+export function MapaNautico({ onTrackGuardado, onVerSalidas, visible = true, onGrabandoChange }: Props) {
   const [seamark, setSeamark]         = useState(false)
   const [trackUp, setTrackUp]         = useState(false)
   const [capaTile, setCapaTile]       = useState<CapaTile>(() =>
@@ -272,16 +280,19 @@ export function MapaNautico({ onTrackGuardado, onVerSalidas }: Props) {
   const [mobActivo, setMobActivo]     = useState(false)
 
   const hora    = useReloj()
-  const gps     = useGPS(true)
-  const tracker = useTracker(grabando)
+  // El GPS sigue encendido en segundo plano solo si hay una grabación
+  const [sesionViva, setSesionViva] = useState(hayGrabacionActiva)
+  const gps     = useGPS(visible || sesionViva)
+  // Un solo watcher de GPS: el tracker usa la misma posición que el mapa
+  const tracker = useTracker(gps.posicion)
+  const grabando = tracker.activo
 
-  // Captura el timestamp exacto en que empieza la grabación (fallback para duración)
-  const startedAtRef     = useRef<number>(0)
-  // Snapshot del tracker justo antes de hacer setGrabando(false) — evita
-  // que el cleanup de useTracker resetee los datos antes de poder leerlos
-  const trackerSnapRef   = useRef<{ puntos: PuntoGPS[]; distancia_nm: number; duracion_s: number }>({
-    puntos: [], distancia_nm: 0, duracion_s: 0,
-  })
+  // Al volver a la pestaña: refrescar spots/capturas cargados desde la bitácora
+  const [visiblePrev, setVisiblePrev] = useState(visible)
+  if (visible !== visiblePrev) {
+    setVisiblePrev(visible)
+    if (visible) { setCapturas(getCapturas()); setSpots(getSpots()) }
+  }
 
   const baseTileRef      = useRef<L.TileLayer | null>(null)
   const mapRef           = useRef<L.Map | null>(null)
@@ -295,6 +306,7 @@ export function MapaNautico({ onTrackGuardado, onVerSalidas }: Props) {
   const spotMarkersRef    = useRef<Map<string, L.Marker>>(new Map())
   const capturaMarkersRef = useRef<Map<string, L.Marker>>(new Map())
   const longPressRef      = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const ultimoLongPressRef = useRef(0)
   const mobMarkerRef      = useRef<L.Marker | null>(null)
 
   // ── Map ready ────────────────────────────────────────────────────────────
@@ -313,9 +325,19 @@ export function MapaNautico({ onTrackGuardado, onVerSalidas }: Props) {
 
     // Long-press → nuevo spot
     // contextmenu fires on: right-click (desktop) + long-press (Android WebView)
+    // En Android a veces llegan los dos eventos (contextmenu + temporizador):
+    // ignoramos un segundo long-press dentro del mismo segundo para no
+    // abrir dos spots tentativos.
+    const longPressReciente = () => {
+      const ahora = Date.now()
+      if (ahora - ultimoLongPressRef.current < 1000) return true
+      ultimoLongPressRef.current = ahora
+      return false
+    }
     map.on('contextmenu', (e: L.LeafletEvent) => {
       const me = e as L.LeafletMouseEvent
       if (longPressRef.current) { clearTimeout(longPressRef.current); longPressRef.current = null }
+      if (longPressReciente()) return
       tentativoRef.current?.remove()
       tentativoRef.current = L.marker(me.latlng, { icon: crearIconoPorTipo('buen_lugar') }).addTo(map)
       setNuevoSpot({ latlng: me.latlng, nombre: '', tipo: 'buen_lugar' })
@@ -323,19 +345,27 @@ export function MapaNautico({ onTrackGuardado, onVerSalidas }: Props) {
     // mousedown fallback for browsers that don't fire contextmenu on long-press
     map.on('mousedown', (e: L.LeafletEvent) => {
       const me = e as L.LeafletMouseEvent
+      if (longPressRef.current) clearTimeout(longPressRef.current)
       longPressRef.current = setTimeout(() => {
+        longPressRef.current = null
+        if (longPressReciente()) return
         tentativoRef.current?.remove()
         tentativoRef.current = L.marker(me.latlng, { icon: crearIconoPorTipo('buen_lugar') }).addTo(map)
         setNuevoSpot({ latlng: me.latlng, nombre: '', tipo: 'buen_lugar' })
       }, 700)
     })
-    map.on('mouseup mousemove', () => {
+    map.on('mouseup mousemove dragstart zoomstart', () => {
       if (longPressRef.current) {
         clearTimeout(longPressRef.current)
         longPressRef.current = null
       }
     })
   }, [])
+
+  // ── Recalcular tamaño al volver a mostrarse ──────────────────────────────
+  useEffect(() => {
+    if (visible) mapRef.current?.invalidateSize()
+  }, [visible])
 
   // ── Actualizar icono tentativo cuando cambia el tipo ─────────────────────
   useEffect(() => {
@@ -360,11 +390,13 @@ export function MapaNautico({ onTrackGuardado, onVerSalidas }: Props) {
       maxZoom:     cfg.maxZoom,
       ...(cfg.subdomains ? { subdomains: cfg.subdomains } : {}),
     }
-    const tile = L.tileLayer(cfg.url, opts).addTo(map)
+    // La capa estándar (OSM) lee primero las teselas descargadas para usar
+    // sin conexión; el resto de las capas son solo online.
+    const tile = (capaTile === 'estandar' ? tileLayerOffline(cfg.url, opts) : L.tileLayer(cfg.url, opts)).addTo(map)
     tile.bringToBack()
     baseTileRef.current = tile
 
-    try { localStorage.setItem('pesca:capaTile', capaTile) } catch {}
+    try { localStorage.setItem('pesca:capaTile', capaTile) } catch { /* almacenamiento no disponible */ }
   }, [capaTile, mapReady])
 
   // ── GPS + barco + breadcrumb ──────────────────────────────────────────────
@@ -449,7 +481,7 @@ export function MapaNautico({ onTrackGuardado, onVerSalidas }: Props) {
           <div style="text-align:center;min-width:140px;font-family:system-ui">
             <p style="font-size:11px;margin:0 0 3px;color:${cfg.color};font-weight:600">
               ${cfg.emoji} ${cfg.label}</p>
-            <p style="font-weight:700;margin:0 0 2px;font-size:14px;color:#f1f5f9">${spot.nombre}</p>
+            <p style="font-weight:700;margin:0 0 2px;font-size:14px;color:#f1f5f9">${esc(spot.nombre)}</p>
             <p style="font-size:11px;color:#94a3b8;margin:0 0 8px">
               ${spot.lat.toFixed(5)}, ${spot.lon.toFixed(5)}</p>
             <button id="del-${spot.id}"
@@ -492,10 +524,10 @@ export function MapaNautico({ onTrackGuardado, onVerSalidas }: Props) {
         .addTo(map)
         .bindPopup(`
           <div style="text-align:center;min-width:140px;font-family:system-ui">
-            <p style="font-weight:700;margin:0 0 2px;font-size:14px;color:#FBBF24">🎣 ${c.especie}</p>
+            <p style="font-weight:700;margin:0 0 2px;font-size:14px;color:#FBBF24">🎣 ${esc(c.especie)}</p>
             ${tamano ? `<p style="font-size:11px;color:#cbd5e1;margin:2px 0">${tamano}</p>` : ''}
             <p style="font-size:10px;color:#94a3b8;margin:2px 0">${fecha}</p>
-            ${c.notas ? `<p style="font-size:10px;color:#94a3b8;margin:6px 0 0;font-style:italic">"${c.notas}"</p>` : ''}
+            ${c.notas ? `<p style="font-size:10px;color:#94a3b8;margin:6px 0 0;font-style:italic">"${esc(c.notas)}"</p>` : ''}
           </div>`, { className: 'popup-pesca' })
       capturaMarkersRef.current.set(c.id, marker)
     })
@@ -529,34 +561,29 @@ export function MapaNautico({ onTrackGuardado, onVerSalidas }: Props) {
 
   // ── Handlers ──────────────────────────────────────────────────────────────
   function iniciarGrabacion() {
-    startedAtRef.current = Date.now()
     setUltimaSalida(null)
     setCapasOpen(false)
     centradoRef.current  = false
-    setGrabando(true)
+    tracker.iniciar()
+    setSesionViva(true)
+    onGrabandoChange?.(true)
   }
 
   function detenerGrabacion() {
-    // Capturar datos ANTES de setGrabando(false) para evitar que el cleanup
-    // de useTracker (setPuntos([]) etc.) nos pise los valores
-    const pts  = tracker.puntos
-    const dist = tracker.distancia_nm
-    // duracion_s se actualiza cada 1 s; si paró dentro del primer segundo
-    // usamos el timestamp directo como fallback
-    const dur  = tracker.duracion_s > 0
-      ? tracker.duracion_s
-      : Math.round((Date.now() - startedAtRef.current) / 1000)
-
-    trackerSnapRef.current = { puntos: pts, distancia_nm: dist, duracion_s: dur }
-
-    setGrabando(false)
+    const sesion = tracker.detener()
+    setSesionViva(false)
+    onGrabandoChange?.(false)
+    if (!sesion) return
+    const pts  = sesion.puntos
+    const dist = sesion.distancia_nm
+    const dur  = Math.round((Date.now() - sesion.inicio) / 1000)
 
     // Guardar si hay al menos 1 punto GPS o si se grabó por 5+ segundos
     if (pts.length >= 1 || dur >= 5) {
       const track: Track = {
         id:           Date.now().toString(),
-        nombre:       `Salida ${new Date().toLocaleDateString('es-AR', { day: 'numeric', month: 'short' })}`,
-        fecha:        Date.now(),
+        nombre:       `Salida ${new Date(sesion.inicio).toLocaleDateString('es-AR', { day: 'numeric', month: 'short' })}`,
+        fecha:        sesion.inicio,
         puntos:       pts,
         distancia_nm: dist,
         duracion_s:   dur,
@@ -657,8 +684,14 @@ export function MapaNautico({ onTrackGuardado, onVerSalidas }: Props) {
               </>
             ) : (
               <span className="text-[11px] text-slate-400">
-                {gps.error ? 'Sin GPS' : 'Buscando señal…'}
+                {gps.permiso === 'denegado' ? 'Ubicación sin permiso' : gps.error ? 'Sin GPS' : 'Buscando señal…'}
               </span>
+            )}
+            {!hayGPS && gps.error && (
+              <button onClick={gps.reintentar}
+                      className="ml-1 text-[11px] font-bold text-marea press">
+                Reintentar
+              </button>
             )}
           </div>
         </div>

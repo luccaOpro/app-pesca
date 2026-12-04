@@ -67,12 +67,15 @@ export function generarTiles(
       for (let y = yMin; y <= yMax; y++) {
         const s = SUBDOMAINS[si % SUBDOMAINS.length]
         si++
-        const url = urlTemplate
-          .replace('{s}', s)
+        const armar = (sub: string) => urlTemplate
+          .replace('{s}', sub)
           .replace('{z}', String(z))
           .replace('{x}', String(x))
           .replace('{y}', String(y))
-        tiles.push({ key: url, url, urlTemplate, x, y, z, createdAt: now })
+        // La descarga reparte la carga entre subdominios, pero la clave tiene
+        // que ser la misma que arma leaflet.offline al leer (usa siempre el
+        // primer subdominio). Antes 2 de cada 3 teselas quedaban inaccesibles.
+        tiles.push({ key: armar(SUBDOMAINS[0]), url: armar(s), urlTemplate, x, y, z, createdAt: now })
       }
     }
   }

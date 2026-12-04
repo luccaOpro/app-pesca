@@ -1,8 +1,8 @@
 import React, { useState } from 'react'
 import { AppHeader } from '../components/AppHeader'
 import { Icono, Segmentado } from '../components/ui'
-import { wmoEmoji, wmoLabel, type DiaPronostico } from '../hooks/usePronostico'
-import { colorViento, type HoraViento } from '../hooks/useWindHourly'
+import { wmoEmoji, wmoLabel, colorViento } from '../lib/clima'
+import type { DiaPronostico, HoraViento } from '../hooks/useMeteo'
 import type { FishingLocation } from '../data/locations'
 
 type Vista = 'detalle' | 'mapa'

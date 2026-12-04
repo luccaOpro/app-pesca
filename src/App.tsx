@@ -7,14 +7,10 @@ import { BottomNav, type Tab } from './components/BottomNav'
 import { Card } from './components/Card'
 import { LocationPicker } from './components/LocationPicker'
 import { useLocation } from './hooks/useLocation'
-import { usePresion } from './hooks/usePresion'
-import { useTide } from './hooks/useTide'
-import { useTideChart } from './hooks/useTideChart'
-import { useWind } from './hooks/useWind'
-import { usePronostico, wmoEmoji } from './hooks/usePronostico'
-import { useWindHourly, colorViento, type HoraViento } from './hooks/useWindHourly'
+import { useMeteo, type HoraViento, type TendenciaPresion } from './hooks/useMeteo'
+import { wmoEmoji, colorViento } from './lib/clima'
 import { useAppUpdate } from './hooks/useAppUpdate'
-import type { TendenciaPresion } from './hooks/usePresion'
+import { hayGrabacionActiva } from './hooks/useTracker'
 import { calcularLuna } from './lib/moon'
 import { calcularCondiciones, calcularVentanas, type CondicionItem, type VentanaPesca } from './lib/pesca'
 import { calcularPeriodosSolunares, proximosPeriodos, periodoEnCurso, formatHora, type PeriodoSolunar } from './lib/solunar'
@@ -39,7 +35,7 @@ const kmh = (kts: number): number => Math.round(kts * 1.852)
 function FlechaViento({ grados }: { grados: number }) {
   return (
     <svg viewBox="0 0 24 24" width="32" height="32"
-         style={{ transform: `rotate(${grados}deg)`, transition: 'transform 0.6s ease' }}>
+         style={{ transform: `rotate(${grados + 180}deg)`, transition: 'transform 0.6s ease' }}>
       <path d="M12 2 L7 16 L12 12 L17 16 Z" fill="#94d5cc" />
       <path d="M12 22 L7 8 L12 12 L17 8 Z"  fill="#94d5cc" opacity="0.25" />
     </svg>
@@ -209,14 +205,19 @@ function SolunarCard({ periodos, periodoActual, nowMs }: {
                 <span className={`w-1.5 h-1.5 rounded-full ${
                   p.tipo === 'mayor' ? 'bg-teal-400' : 'bg-amber-400'
                 } ${enCurso ? 'animate-pulse' : ''}`} />
-                <span className={`text-[11px] font-semibold uppercase tracking-wide ${
-                  p.tipo === 'mayor' ? 'text-teal-300' : 'text-amber-300'
-                }`}>
-                  {p.label}
-                </span>
-                <span className="text-[12px] font-mono text-slate-300 tabular-nums">
-                  {formatHora(p.inicio)}–{formatHora(p.fin)}
-                </span>
+                <div className="flex flex-col leading-tight">
+                  <span className="flex items-center gap-2">
+                    <span className={`text-[11px] font-semibold uppercase tracking-wide ${
+                      p.tipo === 'mayor' ? 'text-teal-300' : 'text-amber-300'
+                    }`}>
+                      {p.label}
+                    </span>
+                    <span className="text-[12px] font-mono text-slate-300 tabular-nums">
+                      {formatHora(p.inicio)}–{formatHora(p.fin)}
+                    </span>
+                  </span>
+                  <span className="text-[10px] text-slate-500">{p.detalle}</span>
+                </div>
               </div>
               <span className="text-[10px] text-slate-500">
                 {enCurso ? '● activo' : tiempoFalt}
@@ -597,10 +598,13 @@ function AlertaBanner({ alertas }: { alertas: Alerta[] }) {
 // ── App ──────────────────────────────────────────────────────────────────────
 
 function App() {
-  const hoy = useMemo(() => new Date(), [])
   const { location, setLocation, recents, removeRecent } = useLocation()
   const [pickerOpen,    setPickerOpen]    = useState(false)
-  const [tab,           setTab]           = useState<Tab>('inicio')
+  // Si Android cerró la app en medio de una grabación, volvemos al mapa
+  const [tab,           setTab]           = useState<Tab>(() => hayGrabacionActiva() ? 'mapa' : 'inicio')
+  const [mapaMontado,   setMapaMontado]   = useState(false)
+  const [grabando,      setGrabando]      = useState(hayGrabacionActiva)
+  if (tab === 'mapa' && !mapaMontado) setMapaMontado(true)
   const [updateVisible, setUpdateVisible] = useState(true)
   const [scoreOpen,     setScoreOpen]     = useState(false)
   const [ajustesOpen,   setAjustesOpen]   = useState(false)
@@ -631,7 +635,7 @@ function App() {
   }, [tab])
 
   function cerrarNotas() {
-    try { localStorage.setItem('notasVersionVistas', APP_VERSION) } catch {}
+    try { localStorage.setItem('notasVersionVistas', APP_VERSION) } catch { /* almacenamiento no disponible */ }
     setNotasVisible(false)
   }
   // Live timestamp — updates every 60 s so tide chart cursor moves
@@ -641,29 +645,26 @@ function App() {
     return () => clearInterval(t)
   }, [])
 
-  const luna        = useMemo(() => calcularLuna(hoy), [hoy])
-  const viento      = useWind(location.lat, location.lon)
-  const vientoHr    = useWindHourly(location.lat, location.lon, 12)
-  const marea       = useTide(location.lat, location.lon)
-  const tideChart   = useTideChart(location.lat, location.lon)
-  const presion     = usePresion(location.lat, location.lon)
-  const pronostico  = usePronostico(location.lat, location.lon)
+  // "Hoy" se recalcula al cambiar el día (antes quedaba fijo si la app
+  // seguía abierta pasada la medianoche) y la luna, cada hora.
+  const claveDia    = new Date(nowMs).toDateString()
+  const hoy         = useMemo(() => new Date(nowMs), [claveDia]) // eslint-disable-line react-hooks/exhaustive-deps
+  const claveHora   = Math.floor(nowMs / 3_600_000)
+  const luna        = useMemo(() => calcularLuna(new Date(claveHora * 3_600_000)), [claveHora])
+  const meteo       = useMeteo(location.lat, location.lon, nowMs)
+  const { viento, vientoHr, marea, tideChart, presion, pronostico } = meteo
   const diaHoy      = hoy.getDate()
 
-  // Períodos solunares (calculados para hoy + mañana, próximos 3)
-  const solunar = useMemo(() => {
-    const todos: PeriodoSolunar[] = []
-    pronostico.dias.slice(0, 2).forEach(d => {
-      if (d.sunriseTs && d.sunsetTs) {
-        todos.push(...calcularPeriodosSolunares(d.sunriseTs, d.sunsetTs, luna.edadDias))
-      }
-    })
-    todos.sort((a, b) => a.inicio - b.inicio)
-    return {
-      proximos: proximosPeriodos(todos, nowMs, 3),
-      enCurso:  periodoEnCurso(todos, nowMs),
-    }
-  }, [pronostico.dias, luna.edadDias, nowMs])
+  // Períodos solunares: posición real de la luna para este lugar,
+  // desde 2 h atrás hasta 36 h adelante (se recalcula cada hora)
+  const todosSolunares = useMemo(() => {
+    const base = claveHora * 3_600_000
+    return calcularPeriodosSolunares(base - 2 * 3_600_000, base + 36 * 3_600_000, location.lat, location.lon)
+  }, [claveHora, location.lat, location.lon])
+  const solunar = useMemo(() => ({
+    proximos: proximosPeriodos(todosSolunares, nowMs, 3),
+    enCurso:  periodoEnCurso(todosSolunares, nowMs),
+  }), [todosSolunares, nowMs])
 
   // Current tide height (cosine interpolation from chart extremes)
   const alturaActual = useMemo(() => {
@@ -680,14 +681,15 @@ function App() {
   const condiciones = useMemo(() => calcularCondiciones({
     fase:       luna.fase,
     maxKts:     viento.data?.max ?? null,
-    extremos:   marea.data ?? [],
+    extremos:   tideChart.extremes,
     presionHPa: presion.hPa,
+    tendencia:  presion.tendencia,
     nowMs,
-  }), [luna.fase, viento.data, marea.data, presion.hPa, nowMs])
+  }), [luna.fase, viento.data, tideChart.extremes, presion.hPa, presion.tendencia, nowMs])
 
   const ventanas = useMemo(() =>
-    calcularVentanas(marea.data ?? [], nowMs, luna.fase),
-  [marea.data, nowMs, luna.fase])
+    calcularVentanas(tideChart.extremes, nowMs, luna.fase),
+  [tideChart.extremes, nowMs, luna.fase])
 
   // Alerta por viento fuerte / sudestada / tormentas
   const alertas = useMemo((): Alerta[] => {
@@ -769,6 +771,16 @@ function App() {
           <div className="max-w-md mx-auto w-full px-4 pt-4 pb-6 flex flex-col gap-3">
 
           {/* ALERTAS */}
+          {meteo.offline && meteo.actualizado && (
+            <button onClick={meteo.recargar}
+                    className="rounded-2xl px-4 py-2.5 flex items-center gap-2.5 bg-white/[0.04] border border-white/10 text-left press">
+              <Icono n="nube" size={16} />
+              <span className="flex-1 text-[12px] text-slate-400 leading-snug">
+                Sin conexión · mostrando datos de las {new Date(meteo.actualizado).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false })}
+              </span>
+              <span className="text-[11px] font-bold text-marea">Reintentar</span>
+            </button>
+          )}
           <AlertaBanner alertas={alertas} />
 
           {/* CONDICIONES DE PESCA */}
@@ -1019,9 +1031,12 @@ function App() {
       )}
 
       {/* ── MAPA NÁUTICO ───────────────────────────── */}
-      {tab === 'mapa' && (
-        <div className="fixed inset-0 bottom-nav flex flex-col">
-          <MapaNautico onVerSalidas={() => setTab('salidas')} />
+      {/* Se monta la primera vez y queda vivo: así la grabación de la salida
+          sigue aunque el usuario mire el clima o cargue una captura. */}
+      {mapaMontado && (
+        <div className={`fixed inset-0 bottom-nav flex flex-col ${tab === 'mapa' ? '' : 'invisible pointer-events-none'}`}
+             aria-hidden={tab !== 'mapa'}>
+          <MapaNautico visible={tab === 'mapa'} onVerSalidas={() => setTab('salidas')} onGrabandoChange={setGrabando} />
         </div>
       )}
 
@@ -1117,7 +1132,7 @@ function App() {
       <BottomNav
         active={tab}
         onChange={t => { if (t === 'salidas') setBitacoraTab(undefined); setTab(t) }}
-        aviso={{ salidas: progreso.nuevos && tab !== 'salidas' }}
+        aviso={{ salidas: progreso.nuevos && tab !== 'salidas', mapa: grabando && tab !== 'mapa' }}
       />
     </div>
   )

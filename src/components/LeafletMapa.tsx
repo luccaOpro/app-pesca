@@ -35,7 +35,7 @@ export function LeafletMapa({
       center,
       zoom,
       zoomControl: false,   // usamos botones propios en MapaNautico
-      // @ts-ignore — opción añadida por leaflet-rotate
+      // @ts-expect-error — opción añadida por leaflet-rotate
       rotate: true,
       bearing: 0,
     })

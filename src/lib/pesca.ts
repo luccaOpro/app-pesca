@@ -1,5 +1,6 @@
 import type { ExtremoMarea } from './tide'
 import type { FaseLunar } from './moon'
+import type { TendenciaPresion } from '../hooks/useMeteo'
 
 export interface CondicionItem {
   icono: string
@@ -56,11 +57,26 @@ function scoreViento(maxKts: number): number {
   return 10
 }
 
+/** Extremo de marea más cercano a `nowMs`, ya sea pasado o futuro. */
+function extremoCercano(extremos: ExtremoMarea[], nowMs: number): ExtremoMarea | null {
+  let mejor: ExtremoMarea | null = null
+  for (const e of extremos) {
+    if (!mejor || Math.abs(e.ts - nowMs) < Math.abs(mejor.ts - nowMs)) mejor = e
+  }
+  // Más de 7 h de distancia = no hay datos útiles alrededor de ahora
+  return mejor && Math.abs(mejor.ts - nowMs) < 7 * 3_600_000 ? mejor : null
+}
+
+/**
+ * La mejor pesca se da en la hora y media alrededor de cada cambio de marea
+ * (antes y después). Antes solo se miraba el próximo extremo: un minuto antes
+ * de la pleamar daba 100 y un minuto después daba 30.
+ */
 function scoreMarea(extremos: ExtremoMarea[], nowMs: number): number {
   if (!extremos.length) return 55
-  const next = extremos.find(e => e.ts >= nowMs)
-  if (!next) return 45
-  const horas = (next.ts - nowMs) / 3_600_000
+  const e = extremoCercano(extremos, nowMs)
+  if (!e) return 45
+  const horas = Math.abs(e.ts - nowMs) / 3_600_000
   if (horas <= 1)   return 100
   if (horas <= 2)   return 85
   if (horas <= 3)   return 65
@@ -68,25 +84,32 @@ function scoreMarea(extremos: ExtremoMarea[], nowMs: number): number {
   return 30
 }
 
-function scorePresion(hPa: number | null): number {
+function scorePresion(hPa: number | null, tendencia: TendenciaPresion = null): number {
   if (hPa === null) return 65
-  if (hPa >= 1010 && hPa <= 1025) return 95
-  if (hPa >= 1005) return 75
-  if (hPa > 1025)  return 70
-  return 45
+  let s: number
+  if (hPa >= 1010 && hPa <= 1025) s = 90
+  else if (hPa > 1025) s = 70
+  else if (hPa >= 1005) s = 72
+  else s = 45
+  // Presión que baja de a poco (antes de un frente) activa el pique;
+  // la que sube rápido después de un frente lo apaga.
+  if (tendencia === 'bajando')  s += 5
+  if (tendencia === 'subiendo') s -= 12
+  if (tendencia === 'estable')  s += 5
+  return Math.max(0, Math.min(100, s))
 }
 
 function detalleMarea(extremos: ExtremoMarea[], nowMs: number): string {
-  if (!extremos.length) return 'Sin datos'
-  const next = extremos.find(e => e.ts >= nowMs)
-  if (!next) return 'Sin datos'
-  const diffMs = next.ts - nowMs
-  const h = Math.floor(diffMs / 3_600_000)
-  const m = Math.round((diffMs % 3_600_000) / 60_000)
-  const tipo = next.tipo === 'Pleamar' ? 'pleamar' : 'bajamar'
+  const e = extremoCercano(extremos, nowMs)
+  if (!e) return 'Sin datos'
+  const diffMs = Math.abs(e.ts - nowMs)
+  const tot = Math.round(diffMs / 60_000)
+  const h = Math.floor(tot / 60)
+  const m = tot % 60
+  const tipo = e.tipo === 'Pleamar' ? 'pleamar' : 'bajamar'
   if (diffMs < 5 * 60_000) return `${tipo} ahora`
-  if (h > 0) return `${tipo} en ${h}h ${m}m`
-  return `${tipo} en ${m}m`
+  const t = h > 0 ? `${h}h ${m}m` : `${m}m`
+  return e.ts > nowMs ? `${tipo} en ${t}` : `${tipo} hace ${t}`
 }
 
 function estadoFrom(score: number, umbralBueno: number, umbralRegular: number): 'bueno' | 'regular' | 'malo' {
@@ -98,12 +121,13 @@ export function calcularCondiciones(p: {
   maxKts:     number | null
   extremos:   ExtremoMarea[]
   presionHPa: number | null
+  tendencia?: TendenciaPresion
   nowMs:      number
 }): ResultadoCondiciones {
   const sLuna    = scoreLuna(p.fase)
   const sViento  = p.maxKts !== null ? scoreViento(p.maxKts) : 65
   const sMarea   = scoreMarea(p.extremos, p.nowMs)
-  const sPresion = scorePresion(p.presionHPa)
+  const sPresion = scorePresion(p.presionHPa, p.tendencia ?? null)
 
   const score = Math.round(sLuna * 0.25 + sViento * 0.30 + sMarea * 0.25 + sPresion * 0.20)
 
@@ -148,7 +172,9 @@ export function calcularCondiciones(p: {
       peso:     0.20,
       subScore: sPresion,
       puntos:   Math.round(sPresion * 0.20),
-      detalle:  p.presionHPa !== null ? `${p.presionHPa} hPa` : 'Sin datos',
+      detalle:  p.presionHPa !== null
+        ? `${Math.round(p.presionHPa)} hPa${p.tendencia ? ` · ${p.tendencia}` : ''}`
+        : 'Sin datos',
       estado:   estadoFrom(sPresion, 75, 50),
     },
   ]
@@ -170,9 +196,9 @@ export function calcularCondiciones(p: {
     },
     {
       icono:  '🌊',
-      label:  sMarea >= 80 ? 'Marea en movimiento'
-            : sMarea >= 50 ? 'Marea moderada'
-            : 'Marea quieta',
+      label:  sMarea >= 80 ? 'Cerca del cambio de marea'
+            : sMarea >= 50 ? 'Marea en movimiento'
+            : 'Lejos del cambio de marea',
       estado: estadoFrom(sMarea, 80, 50),
     },
   ]
@@ -191,11 +217,17 @@ function fmtHora(ts: number) {
   return new Date(ts).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false })
 }
 
-function periodoDelDia(ts: number) {
-  const h = new Date(ts).getHours()
-  if (h >= 5 && h < 12) return 'Mañana'
-  if (h >= 12 && h < 19) return 'Tarde'
-  return 'Noche'
+const DIAS_SEMANA = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']
+
+/** "Hoy · tarde", "Mañana · madrugada", "Jueves · noche"… */
+function periodoDelDia(ts: number, nowMs: number) {
+  const d = new Date(ts)
+  const h = d.getHours()
+  const franja = h < 5 ? 'madrugada' : h < 12 ? 'mañana' : h < 19 ? 'tarde' : 'noche'
+  const inicioHoy = new Date(nowMs); inicioHoy.setHours(0, 0, 0, 0)
+  const dias = Math.floor((d.getTime() - inicioHoy.getTime()) / 86_400_000)
+  const dia = dias <= 0 ? 'Hoy' : dias === 1 ? 'Mañana' : DIAS_SEMANA[d.getDay()].replace(/^./, c => c.toUpperCase())
+  return `${dia} · ${franja}`
 }
 
 export function calcularVentanas(
@@ -204,9 +236,10 @@ export function calcularVentanas(
   fase: FaseLunar,
 ): VentanaPesca[] {
   const sL = scoreLuna(fase)
-  const proximos = extremos
-    .filter(e => e.ts > nowMs - 60 * 60 * 1000)
-    .slice(0, 4)
+  // Ventanas que todavía no terminaron (incluye la que está en curso)
+  const proximos = [...extremos]
+    .sort((a, b) => a.ts - b.ts)
+    .filter(e => e.ts + 90 * 60 * 1000 > nowMs)
 
   return proximos.slice(0, 2).map(e => {
     const h = new Date(e.ts).getHours()
@@ -220,7 +253,7 @@ export function calcularVentanas(
     else                { calidad = 'Regular';   colorCalidad = '#94A3B8' }
 
     return {
-      periodo:      periodoDelDia(e.ts),
+      periodo:      periodoDelDia(e.ts, nowMs),
       inicio:       fmtHora(e.ts - 90 * 60 * 1000),
       fin:          fmtHora(e.ts + 90 * 60 * 1000),
       calidad,

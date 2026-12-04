@@ -28,21 +28,16 @@ function geoResultToLocation(r: GeoResult): FishingLocation {
 }
 
 export function useGeoSearch(query: string) {
-  const [results, setResults] = useState<FishingLocation[]>([])
-  const [searching, setSearching] = useState(false)
+  // Resultados etiquetados con la búsqueda que los produjo: "buscando" es
+  // simplemente que todavía no llegó la respuesta para el texto actual.
+  const [res, setRes] = useState<{ q: string; results: FishingLocation[] }>({ q: '', results: [] })
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const q = query.trim()
+  const valida = q.length >= 2
 
   useEffect(() => {
-    if (debounceRef.current) clearTimeout(debounceRef.current)
-
-    const q = query.trim()
-    if (q.length < 2) {
-      setResults([])
-      setSearching(false)
-      return
-    }
-
-    setSearching(true)
+    if (!valida) return
+    const ctrl = new AbortController()
     debounceRef.current = setTimeout(() => {
       const params = new URLSearchParams({
         name: q,
@@ -50,22 +45,22 @@ export function useGeoSearch(query: string) {
         language: 'es',
         format: 'json',
       })
-      fetch(`https://geocoding-api.open-meteo.com/v1/search?${params}`)
-        .then((r) => r.json() as Promise<GeoResponse>)
-        .then((json) => {
-          setResults((json.results ?? []).map(geoResultToLocation))
-          setSearching(false)
-        })
-        .catch(() => {
-          setResults([])
-          setSearching(false)
-        })
+      // Si el usuario sigue escribiendo, se cancela el pedido anterior: antes
+      // una respuesta lenta de "Ti" podía pisar los resultados de "Tigre".
+      fetch(`https://geocoding-api.open-meteo.com/v1/search?${params}`, { signal: ctrl.signal })
+        .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json() as Promise<GeoResponse> })
+        .then((json) => setRes({ q, results: (json.results ?? []).map(geoResultToLocation) }))
+        .catch(() => { if (!ctrl.signal.aborted) setRes({ q, results: [] }) })
     }, 300)
 
     return () => {
+      ctrl.abort()
       if (debounceRef.current) clearTimeout(debounceRef.current)
     }
-  }, [query])
+  }, [q, valida])
 
-  return { results, searching }
+  return {
+    results:   valida && res.q === q ? res.results : [],
+    searching: valida && res.q !== q,
+  }
 }
