@@ -1,8 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { AppHeader } from './components/AppHeader'
 import { ActualizarModal } from './components/ActualizarModal'
 import { ScoreModal } from './components/ScoreModal'
 import { NotasVersionModal } from './components/NotasVersionModal'
+import { Bienvenida } from './components/Bienvenida'
+import { debeMostrarBienvenida } from './lib/bienvenida'
 import { BottomNav, type Tab } from './components/BottomNav'
 import { Card } from './components/Card'
 import { LocationPicker } from './components/LocationPicker'
@@ -12,6 +14,7 @@ import { wmoEmoji, colorViento } from './lib/clima'
 import { useAppUpdate } from './hooks/useAppUpdate'
 import { hayGrabacionActiva } from './hooks/useTracker'
 import { calcularLuna } from './lib/moon'
+import { calcularAgenda, programarIcono, iconoDinamicoActivo, CLAVE_ICONO } from './lib/iconoPique'
 import { calcularCondiciones, calcularVentanas, type CondicionItem, type VentanaPesca } from './lib/pesca'
 import { calcularPeriodosSolunares, proximosPeriodos, periodoEnCurso, formatHora, type PeriodoSolunar } from './lib/solunar'
 import type { ExtremoMarea } from './lib/tide'
@@ -608,8 +611,13 @@ function App() {
   const [updateVisible, setUpdateVisible] = useState(true)
   const [scoreOpen,     setScoreOpen]     = useState(false)
   const [ajustesOpen,   setAjustesOpen]   = useState(false)
+  const [bienvenida,    setBienvenida]    = useState(debeMostrarBienvenida)
   const [notasVisible,  setNotasVisible]  = useState(() => {
-    try { return localStorage.getItem('notasVersionVistas') !== APP_VERSION }
+    try {
+      // A quien recién instala no le mostramos "qué hay de nuevo"
+      if (debeMostrarBienvenida()) return false
+      return localStorage.getItem('notasVersionVistas') !== APP_VERSION
+    }
     catch { return false }
   })
   const appUpdate = useAppUpdate()
@@ -653,6 +661,18 @@ function App() {
   const luna        = useMemo(() => calcularLuna(new Date(claveHora * 3_600_000)), [claveHora])
   const meteo       = useMeteo(location.lat, location.lon, nowMs)
   const { viento, vientoHr, marea, tideChart, presion, pronostico } = meteo
+
+  // Ícono de la app con el pique: se reprograma al llegar datos nuevos y cada hora
+  const [iconoActivo, setIconoActivo] = useState(iconoDinamicoActivo)
+  useEffect(() => {
+    if (!iconoActivo) { programarIcono([], false); return }
+    if (!meteo.serie.length) return
+    programarIcono(calcularAgenda(meteo.serie, tideChart.extremes, Date.now()), true)
+  }, [meteo.serie, tideChart.extremes, claveHora, iconoActivo])
+  const cambiarIconoActivo = useCallback((v: boolean) => {
+    setIconoActivo(v)
+    try { localStorage.setItem(CLAVE_ICONO, v ? '1' : '0') } catch { /* sin almacenamiento */ }
+  }, [])
   const diaHoy      = hoy.getDate()
 
   // Períodos solunares: posición real de la luna para este lugar,
@@ -1101,6 +1121,8 @@ function App() {
           error={appUpdate.error}
           onCheck={appUpdate.check}
           onInstalar={appUpdate.instalar}
+          iconoActivo={iconoActivo}
+          onIconoActivo={cambiarIconoActivo}
         />
       )}
 
@@ -1110,6 +1132,15 @@ function App() {
           condiciones={condiciones}
           onCerrar={() => setScoreOpen(false)}
         />
+      )}
+
+      {/* ── BIENVENIDA (primera vez) ───────────────── */}
+      {bienvenida && (
+        <Bienvenida onTerminar={elegir => {
+          try { localStorage.setItem('notasVersionVistas', APP_VERSION) } catch { /* sin almacenamiento */ }
+          setBienvenida(false)
+          if (elegir) setPickerOpen(true)
+        }} />
       )}
 
       {/* ── NOTAS DE VERSIÓN ───────────────────────── */}

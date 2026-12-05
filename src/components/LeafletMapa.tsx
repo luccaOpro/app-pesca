@@ -2,7 +2,6 @@ import { useEffect, useRef } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import 'leaflet-rotate'               // patches L.Map with setBearing()
-import { tileLayerOffline } from 'leaflet.offline'
 
 // Fix Leaflet default marker icons con Vite
 import iconUrl       from 'leaflet/dist/images/marker-icon.png'
@@ -40,10 +39,9 @@ export function LeafletMapa({
       bearing: 0,
     })
 
-    tileLayerOffline('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '© <a href="https://openstreetmap.org">OSM</a>',
-      maxZoom: 18,
-      subdomains: ['a', 'b', 'c'],
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+      maxZoom: 19,
     }).addTo(map)
 
     mapRef.current = map

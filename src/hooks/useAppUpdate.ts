@@ -108,7 +108,7 @@ export function useAppUpdate() {
       setProgreso(100)
 
       const { uri } = await Filesystem.writeFile({
-        path:      'tormenta-update.apk',
+        path:      'pique-update.apk',
         data:      response.data as string,
         directory: Directory.Cache,
       })

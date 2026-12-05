@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import L from 'leaflet'
-import { tileLayerOffline } from 'leaflet.offline'
 import { LeafletMapa } from '../components/LeafletMapa'
 import { useGPS } from '../hooks/useGPS'
 import { useTracker, hayGrabacionActiva } from '../hooks/useTracker'
@@ -12,7 +11,17 @@ import { getCapturas, type Captura } from '../lib/capturas'
 //  Capas de mapa
 // ─────────────────────────────────────────────────────────────
 
-type CapaTile = 'estandar' | 'satelital' | 'oceanico' | 'oscuro'
+type CapaTile = 'estandar' | 'satelital' | 'oceanico'
+
+/**
+ * Esri pide una clave (ArcGIS Location Platform) para usar sus mapas en una
+ * app publicada; va en VITE_ESRI_KEY al compilar. Sin clave (desarrollo) se
+ * usan los servidores públicos de antes.
+ */
+const ESRI_KEY = import.meta.env.VITE_ESRI_KEY as string | undefined
+const esri = (servicio: string) => ESRI_KEY
+  ? `https://ibasemaps-api.arcgis.com/arcgis/rest/services/${servicio}/MapServer/tile/{z}/{y}/{x}?token=${ESRI_KEY}`
+  : `https://server.arcgisonline.com/ArcGIS/rest/services/${servicio}/MapServer/tile/{z}/{y}/{x}`
 
 const TILES: Record<CapaTile, {
   label:       string
@@ -24,27 +33,24 @@ const TILES: Record<CapaTile, {
 }> = {
   estandar: {
     label: 'Estándar', emoji: '🗺',
-    url:  'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
-    attribution: '© OpenStreetMap', maxZoom: 19, subdomains: 'abc',
+    // Solo en línea: la política de OpenStreetMap no permite descargar zonas
+    url:  'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>', maxZoom: 19,
   },
   satelital: {
     label: 'Satelital', emoji: '🛰',
-    // ESRI World Imagery — gratuito, sin clave API, resolución global excelente
-    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-    attribution: 'ESRI World Imagery', maxZoom: 19,
+    url: esri('World_Imagery'),
+    attribution: 'Powered by Esri · Maxar, Earthstar Geographics', maxZoom: 19,
   },
   oceanico: {
     label: 'Oceánico', emoji: '🌊',
-    // ESRI Ocean Base — muestra batimetría, canales, profundidades; ideal para pesca
-    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}',
-    attribution: 'ESRI Ocean Basemap', maxZoom: 16,
-  },
-  oscuro: {
-    label: 'Oscuro', emoji: '🌙',
-    url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-    attribution: '© CartoDB', maxZoom: 20, subdomains: 'abcd',
+    // Batimetría, canales y profundidades
+    url: esri('Ocean/World_Ocean_Base'),
+    attribution: 'Powered by Esri · GEBCO, NOAA', maxZoom: 16,
   },
 }
+
+const esCapa = (v: string | null): v is CapaTile => !!v && v in TILES
 
 /** Escapa texto del usuario antes de meterlo en el HTML de un popup */
 function esc(s: string): string {
@@ -266,7 +272,7 @@ export function MapaNautico({ onTrackGuardado, onVerSalidas, visible = true, onG
   const [seamark, setSeamark]         = useState(false)
   const [trackUp, setTrackUp]         = useState(false)
   const [capaTile, setCapaTile]       = useState<CapaTile>(() =>
-    (localStorage.getItem('pesca:capaTile') as CapaTile) ?? 'estandar',
+    { const v = localStorage.getItem('pesca:capaTile'); return esCapa(v) ? v : 'estandar' },
   )
   const [capasOpen, setCapasOpen]     = useState(false)
   const [spots, setSpots]             = useState<Spot[]>(() => getSpots())
@@ -390,9 +396,7 @@ export function MapaNautico({ onTrackGuardado, onVerSalidas, visible = true, onG
       maxZoom:     cfg.maxZoom,
       ...(cfg.subdomains ? { subdomains: cfg.subdomains } : {}),
     }
-    // La capa estándar (OSM) lee primero las teselas descargadas para usar
-    // sin conexión; el resto de las capas son solo online.
-    const tile = (capaTile === 'estandar' ? tileLayerOffline(cfg.url, opts) : L.tileLayer(cfg.url, opts)).addTo(map)
+    const tile = L.tileLayer(cfg.url, opts).addTo(map)
     tile.bringToBack()
     baseTileRef.current = tile
 
@@ -639,7 +643,8 @@ export function MapaNautico({ onTrackGuardado, onVerSalidas, visible = true, onG
         .bindPopup('<b style="color:#ef4444;font-family:system-ui">⚠ HOMBRE AL AGUA</b><br/>' +
           `<span style="font-size:11px;color:#94a3b8">${Array.isArray(latlng)
             ? `${(latlng as [number,number])[0].toFixed(5)}, ${(latlng as [number,number])[1].toFixed(5)}`
-            : `${map.getCenter().lat.toFixed(5)}, ${map.getCenter().lng.toFixed(5)}`}</span>`)
+            : `${map.getCenter().lat.toFixed(5)}, ${map.getCenter().lng.toFixed(5)}`}</span>` +
+          '<br/><span style="font-size:11px;color:#cbd5e1">Emergencias náuticas en Argentina: Prefectura <b>106</b></span>')
         .openPopup()
       map.panTo(latlng)
       setMobActivo(true)
@@ -970,8 +975,8 @@ export function MapaNautico({ onTrackGuardado, onVerSalidas, visible = true, onG
             >✕</button>
           </div>
 
-          {/* Grid de tiles — 4 opciones en una fila */}
-          <div className="grid grid-cols-4 gap-2">
+          {/* Grid de tiles */}
+          <div className="grid grid-cols-3 gap-2">
             {(Object.keys(TILES) as CapaTile[]).map(key => {
               const cfg = TILES[key]
               const sel = capaTile === key

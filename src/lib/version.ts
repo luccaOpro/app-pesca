@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.5.0'
+export const APP_VERSION = '1.6.0'
 
 export interface NotaVersion {
   version: string
@@ -6,15 +6,13 @@ export interface NotaVersion {
 }
 
 export const NOTAS_ACTUALES: NotaVersion = {
-  version: '1.5.0',
+  version: '1.6.0',
   items: [
-    'Bitácora con logros, niveles y ranking de tus mejores piezas',
-    'Fichero de 25 especies de la zona con láminas ilustradas y fotos',
-    'La grabación de la salida ya no se corta al cambiar de pestaña, y se retoma si el teléfono cierra la app',
-    'Mapas sin conexión: ahora se usan todas las zonas descargadas',
-    'Clima y mareas guardados en el teléfono: sin señal ves los últimos datos',
-    'Horarios solunares calculados con la posición real de la luna',
-    'Horas de marea más precisas y puntaje de pique que mira antes y después del cambio de marea',
-    'Botón para reintentar el GPS si se negó el permiso',
+    'La app ahora se llama Pique y tiene ícono nuevo',
+    'El ícono muestra el pique del momento: se llena y cambia de color hora a hora (se puede apagar en Ajustes)',
+    'Copia de seguridad: en Ajustes podés guardar tu bitácora en un archivo y volver a cargarla en otro teléfono',
+    'Se quitaron los mapas sin conexión y la capa Oscuro: los servidores de mapas no permiten usarlos así en una app publicada',
+    'Créditos de los datos y política de privacidad en Ajustes',
+    'El aviso de hombre al agua muestra el número de emergencias de Prefectura',
   ],
 }

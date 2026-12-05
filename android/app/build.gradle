@@ -1,5 +1,14 @@
 apply plugin: 'com.android.application'
 
+// La versión sale de src/lib/version.ts (APP_VERSION), así no hay que tocarla en dos lugares.
+// versionCode = mayor·10000 + menor·100 + parche  (1.6.0 → 10600)
+def appVersion = {
+    def m = (file('../../src/lib/version.ts').text =~ /APP_VERSION\s*=\s*'(\d+)\.(\d+)\.(\d+)'/)
+    if (!m.find()) throw new GradleException('No se encontró APP_VERSION en src/lib/version.ts')
+    [name: "${m.group(1)}.${m.group(2)}.${m.group(3)}",
+     code: m.group(1).toInteger() * 10000 + m.group(2).toInteger() * 100 + m.group(3).toInteger()]
+}()
+
 android {
     namespace = "com.lucca.pesca"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -7,8 +16,8 @@ android {
         applicationId "com.lucca.pesca"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode appVersion.code
+        versionName appVersion.name
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,7 +25,22 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // Clave de PRUEBA para los APK que se instalan a mano o con el actualizador.
+    // Está en el repo a propósito: así un APK compilado en cualquier compu se
+    // puede instalar encima del anterior sin desinstalar (y sin perder datos).
+    // NO es la clave de Google Play: esa va aparte, fuera del repo.
+    signingConfigs {
+        pruebas {
+            storeFile file('pruebas.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
     buildTypes {
+        debug {
+            signingConfig signingConfigs.pruebas
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
@@ -35,6 +59,7 @@ dependencies {
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation "androidx.work:work-runtime:2.10.1"
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"

@@ -5,7 +5,6 @@ import { getCapturas, saveCaptura, deleteCaptura, especieDeCaptura, type Captura
 import { getSpots } from '../lib/spots'
 import { calcularNivel, evaluarLogros, getLogrosVistos, marcarLogrosVistos, type LogroEstado } from '../lib/logros'
 import type { Especie } from '../data/especies'
-import { MapasOffline } from './MapasOffline'
 import { NuevaCapturaForm } from './bitacora/NuevaCapturaForm'
 import { CapturasTab } from './bitacora/CapturasTab'
 import { LogrosTab } from './bitacora/LogrosTab'
@@ -14,7 +13,6 @@ import { EspecieSheet } from '../components/EspecieSheet'
 import { LogroToast } from '../components/Medalla'
 import { EstadoVacio, Icono, Segmentado } from '../components/ui'
 
-type PantallaVista = 'lista' | 'mapas'
 export type SubTabBitacora = 'salidas' | 'capturas' | 'logros' | 'especies'
 
 interface Props {
@@ -165,11 +163,10 @@ function registrarVistos(logros: LogroEstado[]): Set<string> {
 // ─────────────────────────────────────────────────────────────
 
 export function Salidas({ onIniciarSalida, locationName, onLocationClick, subTabInicial }: Props) {
-  const [pantallaVista, setPantallaVista] = useState<PantallaVista>('lista')
   const [subTab,        setSubTab]        = useState<SubTabBitacora>(subTabInicial ?? 'capturas')
   const [tracks,        setTracks]        = useState<Track[]>(() => getTracks())
   const [capturas,      setCapturas]      = useState<Captura[]>(() => getCapturas())
-  const [spots,         setSpots]         = useState(() => getSpots())
+  const [spots]                          = useState(() => getSpots())
   const [formAbierto,   setFormAbierto]   = useState<{ especie?: Especie } | null>(null)
   const [fichaEspecie,  setFichaEspecie]  = useState<Especie | null>(null)
   const [toast,         setToast]         = useState<LogroEstado[] | null>(null)
@@ -184,12 +181,6 @@ export function Salidas({ onIniciarSalida, locationName, onLocationClick, subTab
   const logros = useMemo(() => evaluarLogros(ctx), [ctx])
   const nivel  = useMemo(() => calcularNivel(ctx, logros), [ctx, logros])
   const hayNuevos = logros.some(l => l.desbloqueado && !vistos.has(l.id))
-
-  function refrescar() {
-    setTracks(getTracks())
-    setCapturas(getCapturas())
-    setSpots(getSpots())
-  }
 
   function cambiarSubTab(t: SubTabBitacora) {
     if (t === 'logros') {
@@ -229,8 +220,6 @@ export function Salidas({ onIniciarSalida, locationName, onLocationClick, subTab
 
   const cerrarToast = useCallback(() => setToast(null), [])
 
-  if (pantallaVista === 'mapas') return <MapasOffline onBack={() => { refrescar(); setPantallaVista('lista') }} />
-
   return (
     <div className="flex flex-col h-full">
 
@@ -240,16 +229,6 @@ export function Salidas({ onIniciarSalida, locationName, onLocationClick, subTab
           subtitulo={`Nivel ${nivel.nivel} · ${nivel.rango}`}
           locationName={locationName}
           onLocationClick={onLocationClick}
-          extra={
-            <button
-              onClick={() => setPantallaVista('mapas')}
-              className="w-9 h-9 rounded-full bg-white/[0.05] border border-white/[0.09] flex items-center justify-center text-slate-400 hover:text-slate-200 press"
-              title="Mapas offline"
-              aria-label="Mapas offline"
-            >
-              <Icono n="mapa" size={16} />
-            </button>
-          }
         />
       )}
 

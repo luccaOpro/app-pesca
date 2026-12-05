@@ -1,6 +1,24 @@
+import { useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { APP_VERSION } from '../lib/version'
 import type { UpdateInfo } from '../hooks/useAppUpdate'
+import { aplicarRespaldo, exportarRespaldo, leerRespaldo, resumenActual, type ResumenRespaldo } from '../lib/respaldo'
+
+const n = (c: number, uno: string, varios: string) => `${c} ${c === 1 ? uno : varios}`
+const contar = (r: ResumenRespaldo) =>
+  `${n(r.capturas, 'captura', 'capturas')}, ${n(r.spots, 'spot', 'spots')} y ${n(r.salidas, 'salida', 'salidas')}`
+
+export const URL_PRIVACIDAD = 'https://luccaopro.github.io/app-pesca/privacidad.html'
+
+const CREDITOS: Array<[string, string]> = [
+  ['Pronóstico y mareas', 'Open-Meteo (open-meteo.com) · CC BY 4.0'],
+  ['Mapa estándar', '© OpenStreetMap contributors · ODbL'],
+  ['Mapas satelital y oceánico', 'Powered by Esri · Maxar, Earthstar Geographics, GEBCO, NOAA'],
+  ['Cartas náuticas', '© OpenSeaMap contributors · CC BY-SA'],
+  ['Búsqueda de lugares', 'Open-Meteo Geocoding · GeoNames · CC BY 4.0'],
+  ['Fotos de especies', 'iNaturalist · cada foto muestra su autor y licencia'],
+  ['Ilustraciones de peces', 'Propias de Pique'],
+]
 
 interface Props {
   onCerrar:   () => void
@@ -12,6 +30,8 @@ interface Props {
   error:      string | null
   onCheck:    () => void
   onInstalar: () => void
+  iconoActivo: boolean
+  onIconoActivo: (v: boolean) => void
 }
 
 function IconSettings() {
@@ -35,7 +55,42 @@ function Row({ label, value }: { label: string; value: string }) {
 
 export function AjustesSheet({
   onCerrar, update, checking, upToDate, instalando, progreso, error, onCheck, onInstalar,
+  iconoActivo, onIconoActivo,
 }: Props) {
+  const [resumen] = useState(resumenActual)
+  const [msgDatos, setMsgDatos] = useState<{ texto: string; ok: boolean } | null>(null)
+  const [aCargar, setACargar] = useState<{ r: Awaited<ReturnType<typeof leerRespaldo>>['respaldo']; resumen: ResumenRespaldo } | null>(null)
+  const [creditos, setCreditos] = useState(false)
+  const archivoRef = useRef<HTMLInputElement>(null)
+
+  async function exportar() {
+    setMsgDatos(null)
+    try { await exportarRespaldo() }
+    catch (e) {
+      // Cerrar el menú de compartir sin elegir nada no es un error
+      if (!/cancel/i.test(String(e))) setMsgDatos({ texto: 'No se pudo crear la copia.', ok: false })
+    }
+  }
+
+  async function elegirArchivo(f: File | undefined) {
+    if (!f) return
+    setMsgDatos(null)
+    try {
+      const { respaldo, resumen } = await leerRespaldo(f)
+      setACargar({ r: respaldo, resumen })
+    } catch (e) {
+      setMsgDatos({ texto: e instanceof Error ? e.message : 'No se pudo leer el archivo.', ok: false })
+    }
+    if (archivoRef.current) archivoRef.current.value = ''
+  }
+
+  function confirmarCarga() {
+    if (!aCargar) return
+    aplicarRespaldo(aCargar.r)
+    // Recargar para que todas las pantallas lean los datos nuevos
+    window.location.reload()
+  }
+
   return createPortal(
     <div
       className="fixed inset-0 z-[500] flex flex-col justify-end"
@@ -160,18 +215,85 @@ export function AjustesSheet({
             )}
           </section>
 
+          {/* ── Tus datos ── */}
+          <section className="flex flex-col gap-2">
+            <p className="text-[10px] font-bold tracking-[0.18em] text-slate-500 uppercase">
+              Tus datos
+            </p>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              Tu bitácora vive solo en este teléfono ({contar(resumen)}).
+              Guardá una copia antes de cambiar de celular o desinstalar la app.
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <button onClick={exportar}
+                className="py-3 rounded-2xl text-sm font-semibold btn-marea">Guardar copia</button>
+              <button onClick={() => archivoRef.current?.click()}
+                className="py-3 rounded-2xl text-sm font-medium border border-white/[0.09] text-slate-300 bg-white/[0.03]">Cargar copia</button>
+            </div>
+            <input ref={archivoRef} type="file" accept="application/json,.json" className="hidden"
+                   onChange={e => elegirArchivo(e.target.files?.[0])} />
+            {aCargar && (
+              <div className="px-3.5 py-3 bg-teal-500/10 border border-teal-500/30 rounded-xl flex flex-col gap-2">
+                <p className="text-sm text-slate-200">
+                  La copia del {new Date(aCargar.r.fecha).toLocaleDateString('es-AR')} tiene {contar(aCargar.resumen)}. Se suman a lo que ya tenés; no se borra nada.
+                </p>
+                <div className="flex gap-2">
+                  <button onClick={confirmarCarga} className="flex-1 py-2.5 rounded-xl text-sm font-semibold btn-marea">Cargar</button>
+                  <button onClick={() => setACargar(null)} className="flex-1 py-2.5 rounded-xl text-sm text-slate-300 border border-white/[0.09]">Cancelar</button>
+                </div>
+              </div>
+            )}
+            {msgDatos && <p className={`text-xs px-1 ${msgDatos.ok ? 'text-green-300' : 'text-red-400'}`}>{msgDatos.texto}</p>}
+          </section>
+
+          {/* ── Ícono ── */}
+          <section className="flex flex-col gap-2">
+            <p className="text-[10px] font-bold tracking-[0.18em] text-slate-500 uppercase">
+              Ícono de la app
+            </p>
+            <label className="px-3.5 py-3 bg-white/[0.03] rounded-xl border border-white/[0.06] flex items-center gap-3 cursor-pointer">
+              <span className="flex-1">
+                <span className="block text-sm text-slate-200">Mostrar el pique en el ícono</span>
+                <span className="block text-xs text-slate-500 mt-0.5 leading-relaxed">
+                  El medidor del ícono cambia con el pique de tu lugar, hora a hora. Se actualiza al salir de la app.
+                </span>
+              </span>
+              <input type="checkbox" checked={iconoActivo} onChange={e => onIconoActivo(e.target.checked)}
+                     className="w-5 h-5 accent-teal-400 shrink-0" />
+            </label>
+          </section>
+
           {/* ── Sobre la app ── */}
           <section className="flex flex-col gap-2">
             <p className="text-[10px] font-bold tracking-[0.18em] text-slate-500 uppercase">
               Sobre la app
             </p>
             <div className="px-3.5 py-1 bg-white/[0.03] rounded-xl border border-white/[0.06] divide-y divide-white/[0.05]">
-              <Row label="App"              value="Tormenta de Facha 🎣" />
-              <Row label="Datos de marea"   value="Open-Meteo" />
-              <Row label="Pronóstico"       value="Open-Meteo · ECMWF" />
-              <Row label="Mapas"            value="OSM · ESRI · CartoDB" />
-              <Row label="Fotos de especies" value="iNaturalist · CC" />
+              <Row label="App" value={`Pique v${APP_VERSION}`} />
+              <button onClick={() => setCreditos(v => !v)} className="w-full flex items-center justify-between py-1.5 text-left">
+                <span className="text-sm text-slate-400">Créditos y licencias</span>
+                <span className="text-sm text-slate-500">{creditos ? '▲' : '▼'}</span>
+              </button>
+              {creditos && (
+                <div className="py-2 flex flex-col gap-2">
+                  {CREDITOS.map(([que, quien]) => (
+                    <div key={que}>
+                      <p className="text-xs text-slate-300">{que}</p>
+                      <p className="text-xs text-slate-500">{quien}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <a href={URL_PRIVACIDAD} target="_blank" rel="noopener noreferrer"
+                 className="w-full flex items-center justify-between py-1.5">
+                <span className="text-sm text-slate-400">Política de privacidad</span>
+                <span className="text-sm text-slate-500">↗</span>
+              </a>
             </div>
+            <p className="text-[11px] text-slate-500 leading-relaxed px-1">
+              Pique es una ayuda para planificar la pesca. Las mareas, el viento y los mapas son pronósticos y
+              no sirven para navegar: consultá siempre los avisos oficiales de Prefectura y el estado del río antes de salir.
+            </p>
           </section>
 
         </div>

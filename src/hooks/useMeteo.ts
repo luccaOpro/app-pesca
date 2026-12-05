@@ -125,6 +125,8 @@ async function getJSON<T>(url: string, signal: AbortSignal): Promise<T> {
 
 const DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']
 
+export interface HoraSerie { ts: number; kts: number | null; hpa: number | null }
+
 export interface EstadoMeteo {
   viento:     EstadoViento
   vientoHr:   WindHourlyState
@@ -132,6 +134,8 @@ export interface EstadoMeteo {
   pronostico: PronosticoState
   marea:      EstadoMarea
   tideChart:  TideChartState
+  /** Serie horaria completa (viento en nudos y presión), para calcular el pique a futuro */
+  serie:      HoraSerie[]
   /** Datos de la caché por falta de conexión */
   offline:    boolean
   actualizado: number | null
@@ -298,8 +302,10 @@ export function useMeteo(lat: number, lon: number, nowMs: number): EstadoMeteo {
     }
     const tideChart: TideChartState = { extremes: extremos, loading: loadM, error: errM }
 
+    const serie: HoraSerie[] = horas.map(h => ({ ts: h.ts, kts: h.kts, hpa: h.hpa }))
+
     return {
-      viento, vientoHr, presion, pronostico, marea, tideChart,
+      viento, vientoHr, presion, pronostico, marea, tideChart, serie,
       offline,
       actualizado: datos?.ts ?? null,
       recargar: () => setIntento(i => i + 1),
