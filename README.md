@@ -1,73 +1,73 @@
-# React + TypeScript + Vite
+# Tormenta de Facha
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+App Android para salir a pescar en el Río de la Plata. Junta en una sola pantalla los datos que
+se miran antes de salir (marea, viento, luna y pronóstico) y registra el recorrido de cada salida
+con GPS.
 
-Currently, two official plugins are available:
+## Funcionalidades
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- **Inicio:** marea del día (pleamares y bajamares), fase lunar, viento mínimo y máximo con su
+  dirección, y un puntaje de pique que combina luna, viento, marea y presión, con el detalle de cada factor.
+- **Clima:** pronóstico de los próximos días con viento por hora, curva de marea, presión
+  atmosférica con tendencia y períodos solunares (mayores y menores).
+- **Mapas:** mapa náutico con capas satelital, batimetría (ESRI Ocean) y balizamiento
+  (OpenSeaMap), mapa del tiempo con viento, lluvia y olas, y descarga de zonas para usar sin señal.
+- **Spots:** lugares de pesca guardados en el mapa, clasificados por tipo.
+- **Salidas:** registro de la ruta con GPS (distancia, duración y velocidad), capturas por especie
+  y exportación del recorrido en GPX.
+- **Ubicación:** buscador de ciudades y lugares guardados; todos los datos se recalculan para el
+  punto elegido.
+- **Actualizaciones:** la app consulta `version.json` al abrirse y ofrece instalar la versión nueva.
 
-## React Compiler
+## Tecnologías
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+| Área | Herramientas |
+| --- | --- |
+| Interfaz | React 19, TypeScript, Tailwind CSS 4 |
+| Build | Vite |
+| Android | Capacitor 8 (geolocalización, sistema de archivos) |
+| Mapas | Leaflet, OpenStreetMap, ESRI, OpenSeaMap |
+| Datos | Open-Meteo (pronóstico, marea, geocodificación), Windy (mapa del tiempo) |
 
-## Expanding the ESLint configuration
+No hay backend ni cuentas: los datos de las salidas y los spots se guardan en el teléfono y
+todas las APIs que usa son públicas y sin clave.
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+## Estructura
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```text
+src/
+├── screens/      Pantallas principales (clima, mapas, salidas, tracker)
+├── components/   Componentes de interfaz reutilizables
+├── hooks/        Consumo de APIs y estado (marea, viento, GPS, ubicación)
+├── lib/          Lógica de dominio: luna, solunar, puntaje de pesca, tracks, spots
+└── data/         Ubicaciones predefinidas
+android/          Proyecto nativo generado por Capacitor
+scripts/          Generación de íconos
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+## Desarrollo
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+Requisitos: Node.js 20 o superior y, para compilar el APK, Android Studio.
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```bash
+npm install
+npm run dev          # servidor local con recarga en caliente
+npm run lint
+npm run build        # chequeo de tipos y build de producción
 ```
+
+### Compilar para Android
+
+```bash
+npm run build
+npx cap sync android
+npx cap open android # compilar y firmar desde Android Studio
+```
+
+## Descarga
+
+Las versiones compiladas están en [Releases](../../releases).
+
+---
+
+Proyecto personal de [Lucca](https://github.com/luccaOpro).
