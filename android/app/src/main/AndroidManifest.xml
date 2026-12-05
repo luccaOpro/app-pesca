@@ -3,9 +3,8 @@
 
     <application
         android:allowBackup="true"
-        android:icon="@mipmap/ic_pique_marca"
+        android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
-        android:roundIcon="@mipmap/ic_pique_marca_round"
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
 
@@ -18,82 +17,244 @@
             android:exported="true">
         </activity>
 
-        <!-- Ícono que muestra el pique: uno por estado, habilitado solo uno
-             (ver IconoPique.java). "Marca" es el de la tienda y el de cuando
-             no hay pronóstico. -->
+        <!-- Ícono que muestra el pique: un alias por estilo y nivel (1 a 5),
+             habilitado uno solo (ver IconoPique.java). Corcho nivel 4 es el
+             de la tienda y el de cuando no hay pronóstico. -->
         <activity-alias
-            android:name=".IconoMarca"
+            android:name=".IconoCorcho1"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:icon="@mipmap/ic_corcho_1">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".IconoCorcho2"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:icon="@mipmap/ic_corcho_2">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".IconoCorcho3"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:icon="@mipmap/ic_corcho_3">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".IconoCorcho4"
             android:targetActivity=".MainActivity"
             android:enabled="true"
             android:exported="true"
             android:label="@string/app_name"
-            android:icon="@mipmap/ic_pique_marca"
-            android:roundIcon="@mipmap/ic_pique_marca_round">
+            android:icon="@mipmap/ic_corcho_4">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
         <activity-alias
-            android:name=".IconoNivel1"
+            android:name=".IconoCorcho5"
             android:targetActivity=".MainActivity"
             android:enabled="false"
             android:exported="true"
             android:label="@string/app_name"
-            android:icon="@mipmap/ic_pique_nivel1"
-            android:roundIcon="@mipmap/ic_pique_nivel1_round">
+            android:icon="@mipmap/ic_corcho_5">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
         <activity-alias
-            android:name=".IconoNivel2"
+            android:name=".IconoSalto1"
             android:targetActivity=".MainActivity"
             android:enabled="false"
             android:exported="true"
             android:label="@string/app_name"
-            android:icon="@mipmap/ic_pique_nivel2"
-            android:roundIcon="@mipmap/ic_pique_nivel2_round">
+            android:icon="@mipmap/ic_salto_1">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
         <activity-alias
-            android:name=".IconoNivel3"
+            android:name=".IconoSalto2"
             android:targetActivity=".MainActivity"
             android:enabled="false"
             android:exported="true"
             android:label="@string/app_name"
-            android:icon="@mipmap/ic_pique_nivel3"
-            android:roundIcon="@mipmap/ic_pique_nivel3_round">
+            android:icon="@mipmap/ic_salto_2">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
         <activity-alias
-            android:name=".IconoNivel4"
+            android:name=".IconoSalto3"
             android:targetActivity=".MainActivity"
             android:enabled="false"
             android:exported="true"
             android:label="@string/app_name"
-            android:icon="@mipmap/ic_pique_nivel4"
-            android:roundIcon="@mipmap/ic_pique_nivel4_round">
+            android:icon="@mipmap/ic_salto_3">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
         <activity-alias
-            android:name=".IconoNivel5"
+            android:name=".IconoSalto4"
             android:targetActivity=".MainActivity"
             android:enabled="false"
             android:exported="true"
             android:label="@string/app_name"
-            android:icon="@mipmap/ic_pique_nivel5"
-            android:roundIcon="@mipmap/ic_pique_nivel5_round">
+            android:icon="@mipmap/ic_salto_4">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".IconoSalto5"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:icon="@mipmap/ic_salto_5">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".IconoLuna1"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:icon="@mipmap/ic_luna_1">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".IconoLuna2"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:icon="@mipmap/ic_luna_2">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".IconoLuna3"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:icon="@mipmap/ic_luna_3">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".IconoLuna4"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:icon="@mipmap/ic_luna_4">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".IconoLuna5"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:icon="@mipmap/ic_luna_5">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".IconoPlomada1"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:icon="@mipmap/ic_plomada_1">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".IconoPlomada2"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:icon="@mipmap/ic_plomada_2">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".IconoPlomada3"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:icon="@mipmap/ic_plomada_3">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".IconoPlomada4"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:icon="@mipmap/ic_plomada_4">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".IconoPlomada5"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:icon="@mipmap/ic_plomada_5">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

@@ -14,7 +14,7 @@ import { wmoEmoji, colorViento } from './lib/clima'
 import { useAppUpdate } from './hooks/useAppUpdate'
 import { hayGrabacionActiva } from './hooks/useTracker'
 import { calcularLuna } from './lib/moon'
-import { calcularAgenda, programarIcono, iconoDinamicoActivo, CLAVE_ICONO } from './lib/iconoPique'
+import { calcularAgenda, programarIcono, iconoDinamicoActivo, estiloIcono, nivelDeScore, CLAVE_ICONO, CLAVE_ESTILO, type EstiloIcono } from './lib/iconoPique'
 import { calcularCondiciones, calcularVentanas, type CondicionItem, type VentanaPesca } from './lib/pesca'
 import { calcularPeriodosSolunares, proximosPeriodos, periodoEnCurso, formatHora, type PeriodoSolunar } from './lib/solunar'
 import type { ExtremoMarea } from './lib/tide'
@@ -664,11 +664,16 @@ function App() {
 
   // Ícono de la app con el pique: se reprograma al llegar datos nuevos y cada hora
   const [iconoActivo, setIconoActivo] = useState(iconoDinamicoActivo)
+  const [iconoEstilo, setIconoEstilo] = useState(estiloIcono)
   useEffect(() => {
-    if (!iconoActivo) { programarIcono([], false); return }
+    if (!iconoActivo) { programarIcono([], false, iconoEstilo); return }
     if (!meteo.serie.length) return
-    programarIcono(calcularAgenda(meteo.serie, tideChart.extremes, Date.now()), true)
-  }, [meteo.serie, tideChart.extremes, claveHora, iconoActivo])
+    programarIcono(calcularAgenda(meteo.serie, tideChart.extremes, Date.now()), true, iconoEstilo)
+  }, [meteo.serie, tideChart.extremes, claveHora, iconoActivo, iconoEstilo])
+  const cambiarIconoEstilo = useCallback((v: EstiloIcono) => {
+    setIconoEstilo(v)
+    try { localStorage.setItem(CLAVE_ESTILO, v) } catch { /* sin almacenamiento */ }
+  }, [])
   const cambiarIconoActivo = useCallback((v: boolean) => {
     setIconoActivo(v)
     try { localStorage.setItem(CLAVE_ICONO, v ? '1' : '0') } catch { /* sin almacenamiento */ }
@@ -1123,6 +1128,9 @@ function App() {
           onInstalar={appUpdate.instalar}
           iconoActivo={iconoActivo}
           onIconoActivo={cambiarIconoActivo}
+          iconoEstilo={iconoEstilo}
+          onIconoEstilo={cambiarIconoEstilo}
+          nivelPique={nivelDeScore(condiciones.score)}
         />
       )}
 

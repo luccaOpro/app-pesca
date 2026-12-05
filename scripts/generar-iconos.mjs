@@ -1,102 +1,77 @@
 /**
  * Genera los íconos de Android de Pique a partir de scripts/icono-pique.mjs.
  *
- *   node scripts/generar-iconos.mjs [variante]
+ *   node scripts/generar-iconos.mjs
  *
- * variante: medidor (por defecto) · aguja · segmentos · anillo
+ * Por cada estilo (corcho, salto, luna, plomada) y nivel de pique (1 a 5):
+ *   mipmap-xxxhdpi/ic_<estilo>_<n>.webp       ícono para Android 7 (192 px)
+ *   mipmap-xxxhdpi/ic_<estilo>_<n>_fg.webp    capa del ícono adaptable (432 px)
+ *   mipmap-xxxhdpi/ic_<estilo>_<n>_mono.png   capa de un solo color (Android 13+)
+ *   mipmap-anydpi-v26/ic_<estilo>_<n>.xml     ícono adaptable
+ *   public/iconos/<estilo>-<n>.webp           vista previa para Ajustes
+ * Además ic_launcher (estilo por defecto, nivel 4) y assets/play/icono-512.png.
  *
- * Por cada estado (marca + 5 niveles de pique) crea:
- *   mipmap-<densidad>/ic_pique_<estado>.png             ícono viejo (Android 7)
- *   mipmap-<densidad>/ic_pique_<estado>_round.png       ícono redondo viejo
- *   mipmap-<densidad>/ic_pique_<estado>_foreground.png  capa delantera adaptable
- *   mipmap-<densidad>/ic_pique_<estado>_monochrome.png  capa para íconos temáticos
- *   mipmap-anydpi-v26/ic_pique_<estado>.xml             ícono adaptable
- * Además ic_launcher* (= marca) y assets/play/icono-512.png para la tienda.
+ * Solo se genera la densidad más alta: Android la achica para las demás, y así
+ * los 20 íconos no agrandan la app.
  */
 
 import sharp from 'sharp'
 import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
-import { svgIcono, NIVELES, MARCA, VARIANTES } from './icono-pique.mjs'
+import { icono, ESTILOS, ESTILO_DEFECTO } from './icono-pique.mjs'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const RES  = path.join(ROOT, 'android/app/src/main/res')
-const variante = process.argv[2] ?? 'medidor'
-if (!(variante in VARIANTES)) {
-  console.error(`Variante desconocida: ${variante}. Opciones: ${Object.keys(VARIANTES).join(', ')}`)
-  process.exit(1)
-}
+const XXX  = path.join(RES, 'mipmap-xxxhdpi')
+const V26  = path.join(RES, 'mipmap-anydpi-v26')
+const PREV = path.join(ROOT, 'public/iconos')
 
-const DENSIDADES = [
-  { dir: 'mipmap-mdpi',    legacy: 48,  capa: 108 },
-  { dir: 'mipmap-hdpi',    legacy: 72,  capa: 162 },
-  { dir: 'mipmap-xhdpi',   legacy: 96,  capa: 216 },
-  { dir: 'mipmap-xxhdpi',  legacy: 144, capa: 324 },
-  { dir: 'mipmap-xxxhdpi', legacy: 192, capa: 432 },
-]
+const render = (svg, size) => sharp(Buffer.from(svg), { density: Math.ceil(72 * size / 108) + 1 }).resize(size, size)
 
-const png = (svg, size) => sharp(Buffer.from(svg), { density: 72 * size / 108 * 4 }).resize(size, size).png()
-
-function recortar(svg, forma) {
-  const clip = forma === 'redondo'
-    ? '<clipPath id="k"><circle cx="54" cy="54" r="54"/></clipPath>'
-    : '<clipPath id="k"><rect width="108" height="108" rx="22"/></clipPath>'
-  const interior = svg.replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '')
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108">${clip}<g clip-path="url(#k)">${interior}</g></svg>`
-}
+const redondeado = svg => svg
+  .replace('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108">',
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108"><clipPath id="borde"><rect width="108" height="108" rx="24"/></clipPath><g clip-path="url(#borde)">')
+  .replace(/<\/svg>$/, '</g></svg>')
 
 const adaptable = nombre => `<?xml version="1.0" encoding="utf-8"?>
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@drawable/ic_pique_fondo"/>
-    <foreground android:drawable="@mipmap/${nombre}_foreground"/>
-    <monochrome android:drawable="@mipmap/${nombre}_monochrome"/>
+    <background android:drawable="@color/ic_launcher_background"/>
+    <foreground android:drawable="@mipmap/${nombre}_fg"/>
+    <monochrome android:drawable="@mipmap/${nombre}_mono"/>
 </adaptive-icon>
 `
 
-async function estado(nivel, nombre) {
-  const completo = svgIcono({ variante, nivel, capa: 'completo' })
-  const frente   = svgIcono({ variante, nivel, capa: 'frente' })
-  const mono     = svgIcono({ variante, nivel, capa: 'mono' })
-  for (const d of DENSIDADES) {
-    const dir = path.join(RES, d.dir)
-    await png(recortar(completo, 'cuadrado'), d.legacy).toFile(path.join(dir, `${nombre}.png`))
-    await png(recortar(completo, 'redondo'), d.legacy).toFile(path.join(dir, `${nombre}_round.png`))
-    await png(frente, d.capa).toFile(path.join(dir, `${nombre}_foreground.png`))
-    await png(mono, d.capa).toFile(path.join(dir, `${nombre}_monochrome.png`))
-  }
-  const v26 = path.join(RES, 'mipmap-anydpi-v26')
-  fs.writeFileSync(path.join(v26, `${nombre}.xml`), adaptable(nombre))
-  fs.writeFileSync(path.join(v26, `${nombre}_round.xml`), adaptable(nombre))
-  console.log(`  ✓ ${nombre}`)
+async function uno(estilo, n, nombre) {
+  const color = icono(estilo, n, 'color')
+  await render(redondeado(color), 192).webp({ quality: 90, alphaQuality: 100 }).toFile(path.join(XXX, `${nombre}.webp`))
+  await render(color, 432).webp({ quality: 90 }).toFile(path.join(XXX, `${nombre}_fg.webp`))
+  await render(icono(estilo, n, 'mono'), 432).png({ compressionLevel: 9 }).toFile(path.join(XXX, `${nombre}_mono.png`))
+  fs.writeFileSync(path.join(V26, `${nombre}.xml`), adaptable(nombre))
 }
 
 async function main() {
-  console.log(`Generando íconos de Pique (variante: ${variante})`)
-  // Fondo del ícono adaptable: degradé navy como vector
-  fs.writeFileSync(path.join(RES, 'drawable/ic_pique_fondo.xml'), `<?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
-    android:width="108dp" android:height="108dp"
-    android:viewportWidth="108" android:viewportHeight="108">
-    <path android:pathData="M0,0h108v108h-108z">
-        <aapt:attr name="android:fillColor">
-            <gradient android:type="linear" android:startX="54" android:startY="0" android:endX="54" android:endY="108"
-                android:startColor="#FF123A5E" android:endColor="#FF0B1928"/>
-        </aapt:attr>
-    </path>
-</vector>
-`)
-  await estado(MARCA, 'ic_launcher')
-  await estado(MARCA, 'ic_pique_marca')
-  for (const n of NIVELES) await estado(n, `ic_pique_${n.id}`)
+  // Limpiar los íconos anteriores (todas las densidades)
+  for (const dir of fs.readdirSync(RES).filter(d => d.startsWith('mipmap'))) {
+    for (const f of fs.readdirSync(path.join(RES, dir))) {
+      if (/^ic_(launcher|pique|corcho|salto|luna|plomada)/.test(f)) fs.rmSync(path.join(RES, dir, f))
+    }
+  }
+  fs.mkdirSync(PREV, { recursive: true })
 
-  // Ícono de la tienda (512×512, sin transparencia; Google aplica el redondeo)
+  for (const estilo of Object.keys(ESTILOS)) {
+    for (let n = 1; n <= 5; n++) {
+      await uno(estilo, n, `ic_${estilo}_${n}`)
+      await render(icono(estilo, n), 144).webp({ quality: 88 }).toFile(path.join(PREV, `${estilo}-${n}.webp`))
+    }
+    console.log(`  ✓ ${ESTILOS[estilo].nombre}`)
+  }
+  await uno(ESTILO_DEFECTO, 4, 'ic_launcher')
+
   const play = path.join(ROOT, 'assets/play')
   fs.mkdirSync(play, { recursive: true })
-  await png(svgIcono({ variante, nivel: MARCA, capa: 'completo' }), 512).flatten({ background: '#0B1928' })
-    .toFile(path.join(play, 'icono-512.png'))
-  console.log('  ✓ assets/play/icono-512.png')
+  await render(icono(ESTILO_DEFECTO, 4), 512).flatten({ background: '#0B1928' }).png().toFile(path.join(play, 'icono-512.png'))
+  console.log('  ✓ ic_launcher y assets/play/icono-512.png')
 }
 
 main().catch(err => { console.error(err); process.exit(1) })

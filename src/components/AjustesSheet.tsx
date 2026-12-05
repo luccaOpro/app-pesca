@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { APP_VERSION } from '../lib/version'
 import type { UpdateInfo } from '../hooks/useAppUpdate'
+import { ESTILOS_ICONO, previaIcono, type EstiloIcono } from '../lib/iconoPique'
 import { aplicarRespaldo, exportarRespaldo, leerRespaldo, resumenActual, type ResumenRespaldo } from '../lib/respaldo'
 
 const n = (c: number, uno: string, varios: string) => `${c} ${c === 1 ? uno : varios}`
@@ -32,6 +33,10 @@ interface Props {
   onInstalar: () => void
   iconoActivo: boolean
   onIconoActivo: (v: boolean) => void
+  iconoEstilo: EstiloIcono
+  onIconoEstilo: (v: EstiloIcono) => void
+  /** Nivel de pique de ahora (1 a 5), para mostrar las vistas previas */
+  nivelPique: number
 }
 
 function IconSettings() {
@@ -55,7 +60,7 @@ function Row({ label, value }: { label: string; value: string }) {
 
 export function AjustesSheet({
   onCerrar, update, checking, upToDate, instalando, progreso, error, onCheck, onInstalar,
-  iconoActivo, onIconoActivo,
+  iconoActivo, onIconoActivo, iconoEstilo, onIconoEstilo, nivelPique,
 }: Props) {
   const [resumen] = useState(resumenActual)
   const [msgDatos, setMsgDatos] = useState<{ texto: string; ok: boolean } | null>(null)
@@ -251,11 +256,27 @@ export function AjustesSheet({
             <p className="text-[10px] font-bold tracking-[0.18em] text-slate-500 uppercase">
               Ícono de la app
             </p>
+            <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-label="Estilo del ícono">
+              {ESTILOS_ICONO.map(e => {
+                const sel = e.id === iconoEstilo
+                return (
+                  <button key={e.id} type="button" role="radio" aria-checked={sel} onClick={() => onIconoEstilo(e.id)}
+                    className={`flex flex-col items-center gap-1.5 p-1.5 pb-2 rounded-2xl border transition-colors press ${sel ? 'bg-teal-500/10 border-teal-400/60' : 'bg-white/[0.03] border-white/[0.06]'}`}>
+                    <img src={previaIcono(e.id, iconoActivo ? nivelPique : 4)} alt="" width={56} height={56}
+                         className="w-14 h-14 rounded-[16px] shadow-lg" />
+                    <span className={`text-[11px] leading-tight text-center font-medium ${sel ? 'text-teal-200' : 'text-slate-400'}`}>{e.nombre}</span>
+                  </button>
+                )
+              })}
+            </div>
+            <p className="text-xs text-slate-500 px-1">
+              {ESTILOS_ICONO.find(e => e.id === iconoEstilo)?.idea} cuanto mejor está el pique. El ícono cambia al salir de la app.
+            </p>
             <label className="px-3.5 py-3 bg-white/[0.03] rounded-xl border border-white/[0.06] flex items-center gap-3 cursor-pointer">
               <span className="flex-1">
                 <span className="block text-sm text-slate-200">Mostrar el pique en el ícono</span>
                 <span className="block text-xs text-slate-500 mt-0.5 leading-relaxed">
-                  El medidor del ícono cambia con el pique de tu lugar, hora a hora. Se actualiza al salir de la app.
+                  Se actualiza solo, hora a hora, con el pronóstico de tu lugar. Apagado, queda fijo.
                 </span>
               </span>
               <input type="checkbox" checked={iconoActivo} onChange={e => onIconoActivo(e.target.checked)}
