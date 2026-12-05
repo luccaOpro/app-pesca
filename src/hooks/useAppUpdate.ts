@@ -29,14 +29,36 @@ export function useAppUpdate() {
   const [error,      setError]      = useState<string | null>(null)
   const [checking,   setChecking]   = useState(false)
   const [upToDate,   setUpToDate]   = useState(false)
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const timerRef     = useRef<ReturnType<typeof setInterval> | null>(null)
+  const lastCheckRef = useRef<number>(0)
+  // Mínimo 1 h entre auto-checks para no abusar de GitHub
+  const AUTO_CHECK_TTL = 60 * 60_000
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return
-    fetch(VERSION_URL, { cache: 'no-store' })
-      .then(r => r.json() as Promise<UpdateInfo>)
-      .then(info => { if (isNewer(info.version, APP_VERSION)) setUpdate(info) })
-      .catch(() => {})
+
+    function autoCheck() {
+      const now = Date.now()
+      if (now - lastCheckRef.current < AUTO_CHECK_TTL) return
+      lastCheckRef.current = now
+      fetch(VERSION_URL, { cache: 'no-store' })
+        .then(r => r.json() as Promise<UpdateInfo>)
+        .then(info => { if (isNewer(info.version, APP_VERSION)) setUpdate(info) })
+        .catch(() => {})
+    }
+
+    autoCheck()
+
+    // Re-chequear cuando la app vuelve a primer plano (alt-tab, lock screen, etc.)
+    function onVisible() {
+      if (document.visibilityState === 'visible') autoCheck()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', onVisible)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', onVisible)
+    }
   }, [])
 
   async function check() {

@@ -3,15 +3,16 @@ import { APP_VERSION } from '../lib/version'
 import type { UpdateInfo } from '../hooks/useAppUpdate'
 
 interface Props {
-  onCerrar:   () => void
-  update:     UpdateInfo | null
-  checking:   boolean
-  upToDate:   boolean
-  instalando: boolean
-  progreso:   number
-  error:      string | null
-  onCheck:    () => void
-  onInstalar: () => void
+  onCerrar:      () => void
+  update:        UpdateInfo | null
+  checking:      boolean
+  upToDate:      boolean
+  instalando:    boolean
+  progreso:      number
+  error:         string | null
+  onCheck:       () => void
+  onInstalar:    () => void
+  onEditWidgets: () => void
 }
 
 function IconSettings() {
@@ -34,7 +35,7 @@ function Row({ label, value }: { label: string; value: string }) {
 }
 
 export function AjustesSheet({
-  onCerrar, update, checking, upToDate, instalando, progreso, error, onCheck, onInstalar,
+  onCerrar, update, checking, upToDate, instalando, progreso, error, onCheck, onInstalar, onEditWidgets,
 }: Props) {
   return createPortal(
     <div
@@ -159,6 +160,35 @@ export function AjustesSheet({
             {error && !update && (
               <p className="text-xs text-red-400 px-1">{error}</p>
             )}
+          </section>
+
+          {/* ── Pantalla de inicio ── */}
+          <section className="flex flex-col gap-3">
+            <p className="text-[10px] font-bold tracking-[0.18em] text-slate-500 uppercase">
+              Pantalla de inicio
+            </p>
+            <button
+              onClick={() => { onCerrar(); setTimeout(onEditWidgets, 200) }}
+              className="flex items-center gap-3 px-3.5 py-3 bg-white/[0.03] rounded-xl border border-white/[0.06] text-left active:opacity-70"
+            >
+              <div className="w-8 h-8 rounded-xl bg-teal-500/15 border border-teal-500/25 flex items-center justify-center shrink-0">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none"
+                     stroke="#00D1BD" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="3" y="3" width="7" height="7" rx="1"/>
+                  <rect x="14" y="3" width="7" height="7" rx="1"/>
+                  <rect x="14" y="14" width="7" height="7" rx="1"/>
+                  <rect x="3" y="14" width="7" height="7" rx="1"/>
+                </svg>
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-semibold text-slate-200">Personalizar widgets</p>
+                <p className="text-[11px] text-slate-500 mt-0.5">Reordenar y mostrar/ocultar bloques</p>
+              </div>
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none"
+                   stroke="#475569" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M9 6l6 6-6 6"/>
+              </svg>
+            </button>
           </section>
 
           {/* ── Sobre la app ── */}

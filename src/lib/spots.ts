@@ -30,13 +30,20 @@ export function getSpots(): Spot[] {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? '[]') as Spot[]
     // backward compat: spots guardados antes de tipos
-    return raw.map(s => ({ ...s, tipo: s.tipo ?? 'buen_lugar' }))
+    return raw
+      .map(s => ({ ...s, tipo: s.tipo ?? 'buen_lugar' }))
+      .sort((a, b) => b.fecha - a.fecha)   // más nuevos primero
   } catch { return [] }
 }
 
 export function saveSpot(s: Spot): void {
   const arr = getSpots()
   arr.push(s)
+  localStorage.setItem(KEY, JSON.stringify(arr))
+}
+
+export function updateSpot(id: string, patch: Partial<Pick<Spot, 'nombre' | 'tipo'>>): void {
+  const arr = getSpots().map(s => s.id === id ? { ...s, ...patch } : s)
   localStorage.setItem(KEY, JSON.stringify(arr))
 }
 

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { AppHeader } from './components/AppHeader'
 import { ActualizarModal } from './components/ActualizarModal'
 import { ScoreModal } from './components/ScoreModal'
@@ -21,6 +21,8 @@ import { calcularPeriodosSolunares, proximosPeriodos, periodoEnCurso, formatHora
 import type { ExtremoMarea } from './lib/tide'
 import { APP_VERSION, NOTAS_ACTUALES } from './lib/version'
 import { AjustesSheet } from './components/AjustesSheet'
+import { WidgetEditor } from './components/WidgetEditor'
+import { loadWidgets, saveWidgets, type WidgetId, type WidgetSlot } from './lib/widgets'
 import { Clima } from './screens/Clima'
 import { MapaNautico } from './screens/MapaNautico'
 import { Salidas } from './screens/Salidas'
@@ -575,7 +577,13 @@ function App() {
   const [tab,           setTab]           = useState<Tab>('inicio')
   const [updateVisible, setUpdateVisible] = useState(true)
   const [scoreOpen,     setScoreOpen]     = useState(false)
-  const [ajustesOpen,   setAjustesOpen]   = useState(false)
+  const [ajustesOpen,      setAjustesOpen]      = useState(false)
+  const [widgetEditorOpen, setWidgetEditorOpen] = useState(false)
+  const [widgetSlots,      setWidgetSlots]      = useState<WidgetSlot[]>(() => loadWidgets())
+
+  // Long-press detection refs (to open widget editor)
+  const lpTimerRef    = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const lpStartPosRef = useRef<{ x: number; y: number } | null>(null)
   const [notasVisible,  setNotasVisible]  = useState(() => {
     try { return localStorage.getItem('notasVersionVistas') !== APP_VERSION }
     catch { return false }
@@ -664,6 +672,230 @@ function App() {
     return lista
   }, [viento.data, pronostico.dias])
 
+  // ── renderWidget ─────────────────────────────────────────────────────────────
+  function renderWidget(id: WidgetId): React.ReactNode {
+    switch (id) {
+
+      case 'pesca':
+        return (
+          <Card title="Condiciones de Pesca">
+            <div className="flex items-center gap-0">
+              <button
+                onClick={() => setScoreOpen(true)}
+                className="shrink-0 flex flex-col items-center pr-3 active:opacity-70"
+              >
+                <GaugePesca score={condiciones.score} color={condiciones.color} etiqueta={condiciones.etiqueta} />
+                <p className="text-[11px] text-slate-500 text-center max-w-[100px] leading-tight -mt-1">
+                  {condiciones.explicacion}
+                </p>
+              </button>
+              <div className="self-stretch w-px bg-white/[0.08] shrink-0" />
+              <div className="flex-1 flex flex-col gap-3.5 pl-4">
+                {condiciones.condiciones.map(c => (
+                  <CondicionRow key={c.label} {...c} />
+                ))}
+              </div>
+            </div>
+          </Card>
+        )
+
+      case 'ventanas':
+        if (ventanas.length === 0) return null
+        return (
+          <Card title="Mejor Ventana de Pesca">
+            <div className="grid grid-cols-2 gap-2">
+              {ventanas.map((v, i) => <VentanaCard key={i} v={v} />)}
+            </div>
+          </Card>
+        )
+
+      case 'solunar':
+        if (solunar.proximos.length === 0) return null
+        return (
+          <SolunarCard
+            periodos={solunar.proximos}
+            periodoActual={solunar.enCurso}
+            nowMs={nowMs}
+          />
+        )
+
+      case 'pronostico':
+        if (pronostico.dias.length === 0) return null
+        return (
+          <button
+            type="button"
+            onClick={() => setTab('clima')}
+            className="text-left transition-opacity active:opacity-70"
+          >
+            <Card title="Pronóstico" headerExtra={
+              <span className="text-[10px] text-slate-500 flex items-center gap-1">
+                Ver más
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M9 6l6 6-6 6"/>
+                </svg>
+              </span>
+            }>
+              <div className="grid grid-cols-6 gap-1">
+                {pronostico.dias.map((d, i) => (
+                  <PronosticoDia key={d.fecha} dia={d} isHoy={i === 0} />
+                ))}
+              </div>
+            </Card>
+          </button>
+        )
+
+      case 'sol':
+        if (!pronostico.dias[0]) return null
+        return (
+          <SolCard
+            sunrise={pronostico.dias[0].sunrise}
+            sunset={pronostico.dias[0].sunset}
+            sunriseTs={pronostico.dias[0].sunriseTs}
+            sunsetTs={pronostico.dias[0].sunsetTs}
+            nowMs={nowMs}
+          />
+        )
+
+      case 'viento_horario':
+        if (vientoHr.horas.length === 0) return null
+        return <VientoHorarioCard horas={vientoHr.horas} />
+
+      case 'marea':
+        return (
+          <Card title="Marea">
+            {marea.loading && <p className="text-slate-500 text-xs">Cargando…</p>}
+            {marea.error && <p className="text-red-400 text-xs">Sin datos de marea</p>}
+            {!marea.loading && !marea.error && marea.unsupported && (
+              <p className="text-slate-500 text-xs">Esta ubicación no tiene datos de marea.</p>
+            )}
+            {marea.data && marea.data.length > 0 && (
+              <>
+                {alturaActual != null && (
+                  <div className="flex items-start justify-between gap-2 mb-3">
+                    <div className="flex items-end gap-1.5">
+                      <span className="text-[36px] font-mono font-semibold text-teal-300 leading-none tabular-nums">
+                        {alturaActual.toFixed(2)}
+                      </span>
+                      <span className="text-[13px] text-slate-500 mb-1">m ahora</span>
+                      {(() => {
+                        const sorted = [...tideChart.extremes].sort((a, b) => a.ts - b.ts)
+                        const next = sorted.find(e => e.ts > nowMs)
+                        if (!next) return null
+                        const isRising = next.tipo === 'Pleamar'
+                        return (
+                          <span className={`text-[20px] mb-0.5 ${isRising ? 'text-teal-400' : 'text-slate-500'}`}>
+                            {isRising ? '↑' : '↓'}
+                          </span>
+                        )
+                      })()}
+                    </div>
+                    {proximaMarea && (
+                      <div className="flex flex-col items-end shrink-0 mt-0.5">
+                        <p className="text-[9px] font-semibold tracking-[0.14em] uppercase text-slate-600">
+                          Próx. {proximaMarea.tipo === 'Pleamar' ? 'pleamar' : 'bajamar'}
+                        </p>
+                        <p className={`text-[17px] font-mono font-semibold leading-tight tabular-nums ${
+                          proximaMarea.tipo === 'Pleamar' ? 'text-teal-400' : 'text-slate-400'
+                        }`}>
+                          {proximaMarea.horas > 0 ? `${proximaMarea.horas}h ` : ''}{proximaMarea.minutos}m
+                        </p>
+                        <p className="text-[10px] font-mono text-slate-600">
+                          {proximaMarea.hora} · {proximaMarea.altura_m.toFixed(1)} m
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-4 gap-1">
+                  {marea.data.map((m, i) => (
+                    <div key={i} className="flex flex-col items-center gap-1 text-center px-1">
+                      <span className={`text-xs font-semibold tracking-wide leading-none ${
+                        m.tipo === 'Pleamar' ? 'text-teal-400' : 'text-slate-500'
+                      }`}>
+                        {m.tipo === 'Pleamar' ? '▲' : '▼'}
+                      </span>
+                      <span className={`text-[11px] font-medium leading-none ${
+                        m.tipo === 'Pleamar' ? 'text-teal-400/80' : 'text-slate-500'
+                      }`}>
+                        {m.tipo === 'Pleamar' ? 'Alta' : 'Baja'}
+                      </span>
+                      <span className="text-[15px] font-mono text-slate-200 leading-tight mt-0.5">
+                        {m.hora}
+                        {m.dia !== diaHoy && (
+                          <span className="text-[10px] text-slate-500">
+                            {' '}{new Date(m.ts).toLocaleDateString('es-AR', { weekday: 'short' }).replace('.', '')}
+                          </span>
+                        )}
+                      </span>
+                      <span className="text-[15px] font-semibold text-slate-100 leading-tight">
+                        {m.altura_m.toFixed(1)}<span className="text-[11px] text-slate-500 font-normal"> m</span>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+
+                {tideChart.extremes.length >= 2 && (
+                  <TideChart extremes={tideChart.extremes} nowMs={nowMs} />
+                )}
+
+                <p className="mt-2 text-[10px] text-slate-600 italic">
+                  Datos de Open-Meteo — referencial, no apto para navegación
+                </p>
+              </>
+            )}
+          </Card>
+        )
+
+      case 'barometro':
+        if (presion.hPa == null) return null
+        return <BarometroCard hPa={presion.hPa} tendencia={presion.tendencia} />
+
+      case 'luna_viento':
+        return (
+          <div className="grid grid-cols-2 gap-3">
+            <section className="card-glass rounded-2xl p-4 flex flex-col gap-2">
+              <h2 className="text-[11px] font-semibold tracking-[0.14em] uppercase text-slate-500 select-none">Luna</h2>
+              <MoonPhaseIcon edadDias={luna.edadDias} size={40} />
+              <p className="text-[13px] font-semibold text-slate-200 leading-snug">{luna.fase}</p>
+              <p className="text-xs text-slate-500">{Math.round(luna.iluminacion * 100)}% iluminada</p>
+            </section>
+
+            <section className="card-glass rounded-2xl p-4 flex flex-col gap-2">
+              <div className="flex items-center justify-between">
+                <h2 className="text-[11px] font-semibold tracking-[0.14em] uppercase text-slate-500 select-none">Viento</h2>
+                <span className="text-[9px] text-slate-600 font-mono">km/h</span>
+              </div>
+              {viento.loading && <p className="text-slate-500 text-xs">Cargando…</p>}
+              {viento.error   && <p className="text-red-400 text-xs">Sin datos</p>}
+              {viento.data && (
+                <div className="flex items-center justify-between gap-1 mt-1">
+                  <div className="flex-1 flex flex-col items-center gap-0.5">
+                    <p className="text-[10px] font-semibold tracking-widest text-slate-500 uppercase">MÍN</p>
+                    <p className="text-[22px] font-mono text-slate-100 leading-none">{kmh(viento.data.min)}</p>
+                  </div>
+                  <div className="w-px h-10 bg-white/[0.08] shrink-0" />
+                  <div className="flex-1 flex flex-col items-center gap-0.5">
+                    <p className="text-[10px] font-semibold tracking-widest text-slate-500 uppercase">MÁX</p>
+                    <p className="text-[22px] font-mono text-slate-100 leading-none">{kmh(viento.data.max)}</p>
+                  </div>
+                  <div className="w-px h-10 bg-white/[0.08] shrink-0" />
+                  <div className="flex-1 flex flex-col items-center gap-0.5">
+                    <p className="text-[10px] font-semibold tracking-widest text-slate-500 uppercase">DIR</p>
+                    <FlechaViento grados={viento.data.direccion_grados} />
+                    <p className="text-[13px] font-mono text-slate-100 leading-none">{viento.data.cuadrante}</p>
+                  </div>
+                </div>
+              )}
+            </section>
+          </div>
+        )
+
+      default:
+        return null
+    }
+  }
+
   // Próxima marea (pleamar o bajamar) con cuenta regresiva
   const proximaMarea = useMemo(() => {
     if (!tideChart.extremes.length) return null
@@ -716,224 +948,47 @@ function App() {
             }
           />
 
-          {/* Contenido scrolleable */}
-          <div className="flex-1 overflow-y-auto overscroll-contain">
+          {/* Contenido scrolleable — mantener presionado para personalizar */}
+          <div
+            className="flex-1 overflow-y-auto overscroll-contain"
+            onPointerDown={e => {
+              lpStartPosRef.current = { x: e.clientX, y: e.clientY }
+              lpTimerRef.current = setTimeout(() => {
+                setWidgetEditorOpen(true)
+                lpTimerRef.current = null
+                lpStartPosRef.current = null
+              }, 600)
+            }}
+            onPointerMove={e => {
+              if (!lpStartPosRef.current || !lpTimerRef.current) return
+              const dx = e.clientX - lpStartPosRef.current.x
+              const dy = e.clientY - lpStartPosRef.current.y
+              if (dx * dx + dy * dy > 100) {   // > 10 px de movimiento
+                clearTimeout(lpTimerRef.current)
+                lpTimerRef.current = null
+                lpStartPosRef.current = null
+              }
+            }}
+            onPointerUp={() => {
+              if (lpTimerRef.current) { clearTimeout(lpTimerRef.current); lpTimerRef.current = null }
+              lpStartPosRef.current = null
+            }}
+            onPointerCancel={() => {
+              if (lpTimerRef.current) { clearTimeout(lpTimerRef.current); lpTimerRef.current = null }
+              lpStartPosRef.current = null
+            }}
+          >
           <div className="max-w-md mx-auto w-full px-4 pt-4 pb-6 flex flex-col gap-3">
 
-          {/* ALERTAS */}
+          {/* Alertas siempre visibles */}
           <AlertaBanner alertas={alertas} />
 
-          {/* CONDICIONES DE PESCA */}
-          <Card title="Condiciones de Pesca">
-            <div className="flex items-center gap-0">
-              <button
-                onClick={() => setScoreOpen(true)}
-                className="shrink-0 flex flex-col items-center pr-3 active:opacity-70"
-              >
-                <GaugePesca score={condiciones.score} color={condiciones.color} etiqueta={condiciones.etiqueta} />
-                <p className="text-[11px] text-slate-500 text-center max-w-[100px] leading-tight -mt-1">
-                  {condiciones.explicacion}
-                </p>
-              </button>
-              <div className="self-stretch w-px bg-white/[0.08] shrink-0" />
-              <div className="flex-1 flex flex-col gap-3.5 pl-4">
-                {condiciones.condiciones.map(c => (
-                  <CondicionRow key={c.label} {...c} />
-                ))}
-              </div>
-            </div>
-          </Card>
+          {/* Widgets reordenables */}
+          {widgetSlots.filter(w => w.visible).map(slot => (
+            <React.Fragment key={slot.id}>{renderWidget(slot.id)}</React.Fragment>
+          ))}
 
-          {/* MEJOR VENTANA DE PESCA */}
-          {ventanas.length > 0 && (
-            <Card title="Mejor Ventana de Pesca">
-              <div className="grid grid-cols-2 gap-2">
-                {ventanas.map((v, i) => <VentanaCard key={i} v={v} />)}
-              </div>
-            </Card>
-          )}
-
-          {/* PERIODOS SOLUNARES */}
-          {solunar.proximos.length > 0 && (
-            <SolunarCard
-              periodos={solunar.proximos}
-              periodoActual={solunar.enCurso}
-              nowMs={nowMs}
-            />
-          )}
-
-          {/* PRONÓSTICO 6 DÍAS — clickeable → tab Clima */}
-          {pronostico.dias.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setTab('clima')}
-              className="text-left transition-opacity active:opacity-70"
-            >
-              <Card title="Pronóstico" headerExtra={
-                <span className="text-[10px] text-slate-500 flex items-center gap-1">
-                  Ver más
-                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M9 6l6 6-6 6"/>
-                  </svg>
-                </span>
-              }>
-                <div className="grid grid-cols-6 gap-1">
-                  {pronostico.dias.map((d, i) => (
-                    <PronosticoDia key={d.fecha} dia={d} isHoy={i === 0} />
-                  ))}
-                </div>
-              </Card>
-            </button>
-          )}
-
-          {/* SOL */}
-          {pronostico.dias[0] && (
-            <SolCard
-              sunrise={pronostico.dias[0].sunrise}
-              sunset={pronostico.dias[0].sunset}
-              sunriseTs={pronostico.dias[0].sunriseTs}
-              sunsetTs={pronostico.dias[0].sunsetTs}
-              nowMs={nowMs}
-            />
-          )}
-
-          {/* VIENTO POR HORA */}
-          {vientoHr.horas.length > 0 && (
-            <VientoHorarioCard horas={vientoHr.horas} />
-          )}
-
-          {/* MAREA con gráfico */}
-          <Card title="Marea">
-            {marea.loading && <p className="text-slate-500 text-xs">Cargando…</p>}
-            {marea.error && <p className="text-red-400 text-xs">Sin datos de marea</p>}
-            {!marea.loading && !marea.error && marea.unsupported && (
-              <p className="text-slate-500 text-xs">Esta ubicación no tiene datos de marea.</p>
-            )}
-            {marea.data && marea.data.length > 0 && (
-              <>
-                {/* Altura actual + próxima marea */}
-                {alturaActual != null && (
-                  <div className="flex items-start justify-between gap-2 mb-3">
-                    <div className="flex items-end gap-1.5">
-                      <span className="text-[36px] font-mono font-semibold text-teal-300 leading-none tabular-nums">
-                        {alturaActual.toFixed(2)}
-                      </span>
-                      <span className="text-[13px] text-slate-500 mb-1">m ahora</span>
-                      {(() => {
-                        const sorted = [...tideChart.extremes].sort((a, b) => a.ts - b.ts)
-                        const next = sorted.find(e => e.ts > nowMs)
-                        if (!next) return null
-                        const isRising = next.tipo === 'Pleamar'
-                        return (
-                          <span className={`text-[20px] mb-0.5 ${isRising ? 'text-teal-400' : 'text-slate-500'}`}>
-                            {isRising ? '↑' : '↓'}
-                          </span>
-                        )
-                      })()}
-                    </div>
-                    {proximaMarea && (
-                      <div className="flex flex-col items-end shrink-0 mt-0.5">
-                        <p className="text-[9px] font-semibold tracking-[0.14em] uppercase text-slate-600">
-                          Próx. {proximaMarea.tipo === 'Pleamar' ? 'pleamar' : 'bajamar'}
-                        </p>
-                        <p className={`text-[17px] font-mono font-semibold leading-tight tabular-nums ${
-                          proximaMarea.tipo === 'Pleamar' ? 'text-teal-400' : 'text-slate-400'
-                        }`}>
-                          {proximaMarea.horas > 0 ? `${proximaMarea.horas}h ` : ''}{proximaMarea.minutos}m
-                        </p>
-                        <p className="text-[10px] font-mono text-slate-600">
-                          {proximaMarea.hora} · {proximaMarea.altura_m.toFixed(1)} m
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* Extremos (panel numérico) */}
-                <div className="grid grid-cols-4 gap-1">
-                  {marea.data.map((m, i) => (
-                    <div key={i} className="flex flex-col items-center gap-1 text-center px-1">
-                      <span className={`text-xs font-semibold tracking-wide leading-none ${
-                        m.tipo === 'Pleamar' ? 'text-teal-400' : 'text-slate-500'
-                      }`}>
-                        {m.tipo === 'Pleamar' ? '▲' : '▼'}
-                      </span>
-                      <span className={`text-[11px] font-medium leading-none ${
-                        m.tipo === 'Pleamar' ? 'text-teal-400/80' : 'text-slate-500'
-                      }`}>
-                        {m.tipo === 'Pleamar' ? 'Alta' : 'Baja'}
-                      </span>
-                      <span className="text-[15px] font-mono text-slate-200 leading-tight mt-0.5">
-                        {m.hora}
-                        {m.dia !== diaHoy && (
-                          <span className="text-[10px] text-slate-500">
-                            {' '}{new Date(m.ts).toLocaleDateString('es-AR', { weekday: 'short' }).replace('.', '')}
-                          </span>
-                        )}
-                      </span>
-                      <span className="text-[15px] font-semibold text-slate-100 leading-tight">
-                        {m.altura_m.toFixed(1)}<span className="text-[11px] text-slate-500 font-normal"> m</span>
-                      </span>
-                    </div>
-                  ))}
-                </div>
-
-                {/* Gráfico de curva */}
-                {tideChart.extremes.length >= 2 && (
-                  <TideChart extremes={tideChart.extremes} nowMs={nowMs} />
-                )}
-
-                <p className="mt-2 text-[10px] text-slate-600 italic">
-                  Datos de Open-Meteo — referencial, no apto para navegación
-                </p>
-              </>
-            )}
-          </Card>
-
-          {/* BARÓMETRO */}
-          {presion.hPa != null && (
-            <BarometroCard hPa={presion.hPa} tendencia={presion.tendencia} />
-          )}
-
-          {/* LUNA + VIENTO */}
-          <div className="grid grid-cols-2 gap-3">
-            <section className="card-glass rounded-2xl p-4 flex flex-col gap-2">
-              <h2 className="text-[11px] font-semibold tracking-[0.14em] uppercase text-slate-500 select-none">Luna</h2>
-              <MoonPhaseIcon edadDias={luna.edadDias} size={40} />
-              <p className="text-[13px] font-semibold text-slate-200 leading-snug">{luna.fase}</p>
-              <p className="text-xs text-slate-500">{Math.round(luna.iluminacion * 100)}% iluminada</p>
-            </section>
-
-            <section className="card-glass rounded-2xl p-4 flex flex-col gap-2">
-              <div className="flex items-center justify-between">
-                <h2 className="text-[11px] font-semibold tracking-[0.14em] uppercase text-slate-500 select-none">Viento</h2>
-                <span className="text-[9px] text-slate-600 font-mono">km/h</span>
-              </div>
-              {viento.loading && <p className="text-slate-500 text-xs">Cargando…</p>}
-              {viento.error   && <p className="text-red-400 text-xs">Sin datos</p>}
-              {viento.data && (
-                <div className="flex items-center justify-between gap-1 mt-1">
-                  <div className="flex-1 flex flex-col items-center gap-0.5">
-                    <p className="text-[10px] font-semibold tracking-widest text-slate-500 uppercase">MÍN</p>
-                    <p className="text-[22px] font-mono text-slate-100 leading-none">{kmh(viento.data.min)}</p>
-                  </div>
-                  <div className="w-px h-10 bg-white/[0.08] shrink-0" />
-                  <div className="flex-1 flex flex-col items-center gap-0.5">
-                    <p className="text-[10px] font-semibold tracking-widest text-slate-500 uppercase">MÁX</p>
-                    <p className="text-[22px] font-mono text-slate-100 leading-none">{kmh(viento.data.max)}</p>
-                  </div>
-                  <div className="w-px h-10 bg-white/[0.08] shrink-0" />
-                  <div className="flex-1 flex flex-col items-center gap-0.5">
-                    <p className="text-[10px] font-semibold tracking-widest text-slate-500 uppercase">DIR</p>
-                    <FlechaViento grados={viento.data.direccion_grados} />
-                    <p className="text-[13px] font-mono text-slate-100 leading-none">{viento.data.cuadrante}</p>
-                  </div>
-                </div>
-              )}
-            </section>
-          </div>
-
-          {/* CTA */}
+          {/* CTA siempre visible */}
           <button
             type="button"
             onClick={() => setTab('mapa')}
@@ -1015,6 +1070,16 @@ function App() {
           error={appUpdate.error}
           onCheck={appUpdate.check}
           onInstalar={appUpdate.instalar}
+          onEditWidgets={() => setWidgetEditorOpen(true)}
+        />
+      )}
+
+      {/* ── EDITOR DE WIDGETS ─────────────────────── */}
+      {widgetEditorOpen && (
+        <WidgetEditor
+          slots={widgetSlots}
+          onSave={slots => { setWidgetSlots(slots); saveWidgets(slots) }}
+          onCerrar={() => setWidgetEditorOpen(false)}
         />
       )}
 

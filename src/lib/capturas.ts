@@ -39,6 +39,12 @@ export function saveCaptura(c: Captura): void {
   localStorage.setItem(KEY, JSON.stringify(arr))
 }
 
+/** Actualiza un subconjunto de campos de la captura existente. */
+export function updateCaptura(id: string, patch: Partial<Omit<Captura, 'id' | 'fecha'>>): void {
+  const arr = getCapturas().map(c => c.id === id ? { ...c, ...patch } : c)
+  localStorage.setItem(KEY, JSON.stringify(arr))
+}
+
 export function deleteCaptura(id: string): void {
   localStorage.setItem(KEY, JSON.stringify(getCapturas().filter(c => c.id !== id)))
 }

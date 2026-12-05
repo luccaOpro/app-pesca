@@ -44,6 +44,11 @@ export function deleteTrack(id: string) {
   saveTracks(readTracks().filter(t => t.id !== id))
 }
 
+/** Renombra un track existente (mantiene puntos, distancia, etc.). */
+export function renameTrack(id: string, nombre: string) {
+  saveTracks(readTracks().map(t => t.id === id ? { ...t, nombre } : t))
+}
+
 /** Distancia Haversine entre dos puntos en millas náuticas. */
 export function haversineNm(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const R = 3440.065 // radio terrestre en nm

@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.3.0'
+export const APP_VERSION = '1.4.1'
 
 export interface NotaVersion {
   version: string
@@ -6,10 +6,11 @@ export interface NotaVersion {
 }
 
 export const NOTAS_ACTUALES: NotaVersion = {
-  version: '1.3.0',
+  version: '1.4.1',
   items: [
-    'Ajustes: engranaje en el inicio para buscar actualizaciones sin cerrar la app',
-    'Mapa con 4 capas: Estándar, Satelital (imagen real), Oceánico (batimetría) y Oscuro',
-    'Panel de Capas integra cartas náuticas y capa de capturas en un solo lugar',
+    'Si el permiso de GPS está denegado, ahora hay un botón "Activar GPS" para reintentarlo',
+    'La búsqueda de actualizaciones se ejecuta al volver del fondo (no hace falta cerrar la app)',
+    'Arreglo: al mantener presionado el mapa ya no se crean dos spots tentativos a la vez',
+    'Limpieza interna y mejor mensaje cuando el GPS no está disponible',
   ],
 }

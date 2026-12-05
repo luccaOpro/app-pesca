@@ -3,8 +3,10 @@ import { createPortal } from 'react-dom'
 import { Capacitor } from '@capacitor/core'
 import { Geolocation } from '@capacitor/geolocation'
 import { AppHeader } from '../components/AppHeader'
-import { getTracks, deleteTrack, exportTrackGPX, formatDuracion, formatFechaTrack, type Track } from '../lib/tracks'
-import { getCapturas, saveCaptura, deleteCaptura, statsCapturas, ESPECIES_COMUNES, type Captura } from '../lib/capturas'
+import { ConfirmDialog } from '../components/ConfirmDialog'
+import { getTracks, deleteTrack, renameTrack, exportTrackGPX, formatDuracion, formatFechaTrack, type Track } from '../lib/tracks'
+import { getCapturas, saveCaptura, updateCaptura, deleteCaptura, statsCapturas, ESPECIES_COMUNES, type Captura } from '../lib/capturas'
+import { hapticTap, hapticSuccess, hapticError } from '../lib/haptics'
 import { MapasOffline } from './MapasOffline'
 
 type PantallaVista = 'lista' | 'mapas'
@@ -43,7 +45,13 @@ function IconFish() {
 //  Track card
 // ─────────────────────────────────────────────────────────────
 
-function TrackCard({ track, onEliminar }: { track: Track; onEliminar: () => void }) {
+function TrackCard({
+  track, onPedirEliminar, onEditar,
+}: {
+  track: Track
+  onPedirEliminar: () => void
+  onEditar: () => void
+}) {
   const maxVel = track.puntos.length > 0
     ? Math.max(...track.puntos.map(p => p.velocidad_kts ?? 0)).toFixed(1)
     : null
@@ -51,7 +59,7 @@ function TrackCard({ track, onEliminar }: { track: Track; onEliminar: () => void
 
   async function handleExport() {
     setExportando(true)
-    try { await exportTrackGPX(track) } finally { setExportando(false) }
+    try { await exportTrackGPX(track); hapticTap() } finally { setExportando(false) }
   }
 
   return (
@@ -60,7 +68,15 @@ function TrackCard({ track, onEliminar }: { track: Track; onEliminar: () => void
         <IconTrack />
       </div>
       <div className="flex-1 min-w-0">
-        <p className="text-sm font-semibold text-slate-100 truncate">{track.nombre}</p>
+        <button onClick={onEditar} className="text-left w-full">
+          <p className="text-sm font-semibold text-slate-100 truncate flex items-center gap-1">
+            {track.nombre}
+            <svg viewBox="0 0 24 24" width="11" height="11" fill="none"
+                 stroke="#475569" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+            </svg>
+          </p>
+        </button>
         <p className="text-[11px] text-slate-500 mt-0.5">
           {formatFechaTrack(track.fecha)}
         </p>
@@ -89,7 +105,7 @@ function TrackCard({ track, onEliminar }: { track: Track; onEliminar: () => void
           )}
         </button>
         <button
-          onClick={onEliminar}
+          onClick={onPedirEliminar}
           className="text-slate-700 hover:text-red-400 transition-colors p-1"
           title="Eliminar"
         >
@@ -115,7 +131,13 @@ function Stat({ label, value }: { label: string; value: string }) {
 //  Captura card
 // ─────────────────────────────────────────────────────────────
 
-function CapturaCard({ captura, onEliminar }: { captura: Captura; onEliminar: () => void }) {
+function CapturaCard({
+  captura, onPedirEliminar, onEditar,
+}: {
+  captura: Captura
+  onPedirEliminar: () => void
+  onEditar: () => void
+}) {
   const fecha = new Date(captura.fecha).toLocaleDateString('es-AR', {
     weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
   })
@@ -124,8 +146,14 @@ function CapturaCard({ captura, onEliminar }: { captura: Captura; onEliminar: ()
       <div className="shrink-0 w-10 h-10 rounded-xl bg-amber-500/10 flex items-center justify-center text-amber-400">
         <IconFish />
       </div>
-      <div className="flex-1 min-w-0">
-        <p className="text-sm font-semibold text-slate-100">{captura.especie}</p>
+      <button onClick={onEditar} className="flex-1 min-w-0 text-left">
+        <p className="text-sm font-semibold text-slate-100 flex items-center gap-1">
+          {captura.especie}
+          <svg viewBox="0 0 24 24" width="11" height="11" fill="none"
+               stroke="#475569" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+          </svg>
+        </p>
         <p className="text-[11px] text-slate-500 mt-0.5">{fecha}</p>
         <div className="flex items-center gap-3 mt-1.5 flex-wrap">
           {captura.longitud_cm != null && <Stat label="Largo" value={`${captura.longitud_cm} cm`} />}
@@ -138,9 +166,9 @@ function CapturaCard({ captura, onEliminar }: { captura: Captura; onEliminar: ()
         {captura.notas && (
           <p className="text-[11px] text-slate-500 mt-1.5 italic">"{captura.notas}"</p>
         )}
-      </div>
+      </button>
       <button
-        onClick={onEliminar}
+        onClick={onPedirEliminar}
         className="text-slate-700 hover:text-red-400 transition-colors p-1 shrink-0"
       >
         <svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor">
@@ -229,23 +257,27 @@ async function obtenerPosicionActual(): Promise<{ lat: number; lon: number } | n
 // ─────────────────────────────────────────────────────────────
 
 interface NuevaCapturaFormProps {
-  onGuardar: (c: Omit<Captura, 'id' | 'fecha'>) => void
+  inicial?:   Captura          // si viene, es modo edición
+  onGuardar:  (c: Omit<Captura, 'id' | 'fecha'>) => void
   onCancelar: () => void
 }
 
-function NuevaCapturaForm({ onGuardar, onCancelar }: NuevaCapturaFormProps) {
-  const [especie,     setEspecie]     = useState('')
-  const [longitud,    setLongitud]    = useState('')
-  const [peso,        setPeso]        = useState('')
-  const [notas,       setNotas]       = useState('')
+function NuevaCapturaForm({ inicial, onGuardar, onCancelar }: NuevaCapturaFormProps) {
+  const edicion = !!inicial
+  const [especie,     setEspecie]     = useState(inicial?.especie ?? '')
+  const [longitud,    setLongitud]    = useState(inicial?.longitud_cm != null ? String(inicial.longitud_cm) : '')
+  const [peso,        setPeso]        = useState(inicial?.peso_kg     != null ? String(inicial.peso_kg)     : '')
+  const [notas,       setNotas]       = useState(inicial?.notas ?? '')
   const [sugerencias, setSugerencias] = useState<string[]>([])
-  const [gpsPos,      setGpsPos]      = useState<{ lat: number; lon: number } | null>(null)
+  const [gpsPos,      setGpsPos]      = useState<{ lat: number; lon: number } | null>(
+    inicial?.lat != null && inicial?.lon != null ? { lat: inicial.lat, lon: inicial.lon } : null,
+  )
   const [gpsLoading,  setGpsLoading]  = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
-    inputRef.current?.focus()
-  }, [])
+    if (!edicion) inputRef.current?.focus()
+  }, [edicion])
 
   function handleEspecie(val: string) {
     setEspecie(val)
@@ -294,7 +326,7 @@ function NuevaCapturaForm({ onGuardar, onCancelar }: NuevaCapturaFormProps) {
         <div className="shrink-0 flex items-center justify-between px-5 pt-2 pb-3 border-b border-white/[0.04]">
           <h2 className="text-base font-semibold text-slate-100 flex items-center gap-2">
             <span className="text-amber-400"><IconFish /></span>
-            Registrar captura
+            {edicion ? 'Editar captura' : 'Registrar captura'}
           </h2>
           <button onClick={onCancelar} className="text-slate-500 hover:text-slate-300 text-xl leading-none px-2">✕</button>
         </div>
@@ -418,7 +450,57 @@ function NuevaCapturaForm({ onGuardar, onCancelar }: NuevaCapturaFormProps) {
             className="flex-[2] py-3 rounded-2xl text-sm font-semibold text-slate-900 disabled:opacity-40"
             style={{ background: 'linear-gradient(135deg,#F59E0B,#D97706)' }}
           >
-            Guardar captura
+            {edicion ? 'Guardar cambios' : 'Guardar captura'}
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
+// ─────────────────────────────────────────────────────────────
+//  Modal: renombrar track
+// ─────────────────────────────────────────────────────────────
+
+function RenombrarTrackModal({
+  track, onGuardar, onCancelar,
+}: {
+  track:      Track
+  onGuardar:  (nombre: string) => void
+  onCancelar: () => void
+}) {
+  const [nombre, setNombre] = useState(track.nombre)
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    setTimeout(() => inputRef.current?.focus(), 100)
+  }, [])
+
+  return createPortal(
+    <div className="fixed inset-0 z-[700] flex items-center justify-center px-5 bg-black/70 backdrop-blur-sm"
+         onClick={e => { if (e.target === e.currentTarget) onCancelar() }}>
+      <div className="bg-[#0E1F38] rounded-3xl border border-white/[0.06] max-w-sm w-full p-5 flex flex-col gap-3"
+           onClick={e => e.stopPropagation()}>
+        <h2 className="text-base font-semibold text-slate-100">Renombrar salida</h2>
+        <input
+          ref={inputRef}
+          type="text"
+          value={nombre}
+          onChange={e => setNombre(e.target.value)}
+          onKeyDown={e => { if (e.key === 'Enter' && nombre.trim()) onGuardar(nombre.trim()) }}
+          className="w-full bg-white/[0.05] border border-white/[0.09] rounded-xl px-3 py-2.5 text-sm text-slate-200 outline-none focus:border-teal-500/50"
+        />
+        <div className="flex gap-2 mt-1">
+          <button onClick={onCancelar}
+                  className="flex-1 py-3 rounded-2xl text-sm font-medium text-slate-300 border border-white/[0.09] bg-white/[0.03]">
+            Cancelar
+          </button>
+          <button onClick={() => nombre.trim() && onGuardar(nombre.trim())}
+                  disabled={!nombre.trim()}
+                  className="flex-1 py-3 rounded-2xl text-sm font-semibold text-slate-900 disabled:opacity-40"
+                  style={{ background: 'linear-gradient(135deg,#00D1BD 0%,#00967F 100%)' }}>
+            Guardar
           </button>
         </div>
       </div>
@@ -437,6 +519,13 @@ export function Salidas({ onIniciarSalida, locationName, onLocationClick }: Prop
   const [tracks,        setTracks]        = useState<Track[]>(() => getTracks())
   const [capturas,      setCapturas]      = useState<Captura[]>(() => getCapturas())
   const [formAbierto,   setFormAbierto]   = useState(false)
+  const [capturaEditando, setCapturaEditando] = useState<Captura | null>(null)
+  const [trackEditando,   setTrackEditando]   = useState<Track | null>(null)
+  const [confirmDelete,   setConfirmDelete]   = useState<
+    | { tipo: 'track';   id: string; nombre:  string }
+    | { tipo: 'captura'; id: string; especie: string }
+    | null
+  >(null)
 
   // Refrescar al montar (cuando el usuario vuelve del tab Mapa)
   useEffect(() => {
@@ -451,20 +540,41 @@ export function Salidas({ onIniciarSalida, locationName, onLocationClick }: Prop
     }
   }, [pantallaVista])
 
-  function handleEliminarTrack(id: string) {
-    deleteTrack(id)
-    setTracks(getTracks())
-  }
-
-  function handleEliminarCaptura(id: string) {
-    deleteCaptura(id)
-    setCapturas(getCapturas())
+  function confirmarEliminar() {
+    if (!confirmDelete) return
+    if (confirmDelete.tipo === 'track') {
+      deleteTrack(confirmDelete.id)
+      setTracks(getTracks())
+    } else {
+      deleteCaptura(confirmDelete.id)
+      setCapturas(getCapturas())
+    }
+    hapticError()
+    setConfirmDelete(null)
   }
 
   function handleGuardarCaptura(data: Omit<Captura, 'id' | 'fecha'>) {
-    saveCaptura({ ...data, id: Date.now().toString(), fecha: Date.now() })
-    setCapturas(getCapturas())
-    setFormAbierto(false)
+    if (capturaEditando) {
+      // Edición
+      updateCaptura(capturaEditando.id, data)
+      setCapturas(getCapturas())
+      setCapturaEditando(null)
+      hapticSuccess()
+    } else {
+      // Nueva
+      saveCaptura({ ...data, id: Date.now().toString(), fecha: Date.now() })
+      setCapturas(getCapturas())
+      setFormAbierto(false)
+      hapticSuccess()
+    }
+  }
+
+  function handleRenombrarTrack(nombre: string) {
+    if (!trackEditando) return
+    renameTrack(trackEditando.id, nombre)
+    setTracks(getTracks())
+    setTrackEditando(null)
+    hapticSuccess()
   }
 
   if (pantallaVista === 'mapas') return <MapasOffline onBack={() => setPantallaVista('lista')} />
@@ -547,7 +657,12 @@ export function Salidas({ onIniciarSalida, locationName, onLocationClick }: Prop
             ) : (
               <div className="flex flex-col gap-2 pt-1">
                 {tracks.map(t => (
-                  <TrackCard key={t.id} track={t} onEliminar={() => handleEliminarTrack(t.id)} />
+                  <TrackCard
+                    key={t.id}
+                    track={t}
+                    onPedirEliminar={() => { hapticTap(); setConfirmDelete({ tipo: 'track', id: t.id, nombre: t.nombre }) }}
+                    onEditar={() => { hapticTap(); setTrackEditando(t) }}
+                  />
                 ))}
               </div>
             )}
@@ -573,7 +688,12 @@ export function Salidas({ onIniciarSalida, locationName, onLocationClick }: Prop
             ) : (
               <div className="flex flex-col gap-2">
                 {capturas.map(c => (
-                  <CapturaCard key={c.id} captura={c} onEliminar={() => handleEliminarCaptura(c.id)} />
+                  <CapturaCard
+                    key={c.id}
+                    captura={c}
+                    onPedirEliminar={() => { hapticTap(); setConfirmDelete({ tipo: 'captura', id: c.id, especie: c.especie }) }}
+                    onEditar={() => { hapticTap(); setCapturaEditando(c) }}
+                  />
                 ))}
               </div>
             )}
@@ -608,11 +728,47 @@ export function Salidas({ onIniciarSalida, locationName, onLocationClick }: Prop
         )}
       </div>
 
-      {/* Modal formulario captura */}
+      {/* Modal: nueva captura */}
       {formAbierto && (
         <NuevaCapturaForm
           onGuardar={handleGuardarCaptura}
           onCancelar={() => setFormAbierto(false)}
+        />
+      )}
+
+      {/* Modal: editar captura */}
+      {capturaEditando && (
+        <NuevaCapturaForm
+          inicial={capturaEditando}
+          onGuardar={handleGuardarCaptura}
+          onCancelar={() => setCapturaEditando(null)}
+        />
+      )}
+
+      {/* Modal: renombrar track */}
+      {trackEditando && (
+        <RenombrarTrackModal
+          track={trackEditando}
+          onGuardar={handleRenombrarTrack}
+          onCancelar={() => setTrackEditando(null)}
+        />
+      )}
+
+      {/* Confirmación de borrado */}
+      {confirmDelete?.tipo === 'track' && (
+        <ConfirmDialog
+          titulo="¿Eliminar salida?"
+          mensaje={`Se borrará "${confirmDelete.nombre}" con todos sus puntos GPS. No se puede deshacer.`}
+          onConfirmar={confirmarEliminar}
+          onCancelar={() => setConfirmDelete(null)}
+        />
+      )}
+      {confirmDelete?.tipo === 'captura' && (
+        <ConfirmDialog
+          titulo="¿Eliminar captura?"
+          mensaje={`Se borrará el registro de "${confirmDelete.especie}". No se puede deshacer.`}
+          onConfirmar={confirmarEliminar}
+          onCancelar={() => setConfirmDelete(null)}
         />
       )}
     </div>

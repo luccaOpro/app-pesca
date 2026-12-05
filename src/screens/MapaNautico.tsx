@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import L from 'leaflet'
 import { LeafletMapa } from '../components/LeafletMapa'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import { useGPS } from '../hooks/useGPS'
 import { useTracker } from '../hooks/useTracker'
-import { saveTrack, formatDuracion, type Track, type PuntoGPS } from '../lib/tracks'
-import { getSpots, saveSpot, deleteSpot, type Spot, type TipoSpot, TIPOS_SPOT } from '../lib/spots'
+import { saveTrack, formatDuracion, type Track } from '../lib/tracks'
+import { getSpots, saveSpot, updateSpot, deleteSpot, type Spot, type TipoSpot, TIPOS_SPOT } from '../lib/spots'
 import { getCapturas, type Captura } from '../lib/capturas'
+import { hapticTap, hapticMedium, hapticSuccess, hapticError, hapticWarning } from '../lib/haptics'
 
 // ─────────────────────────────────────────────────────────────
 //  Capas de mapa
@@ -264,7 +266,9 @@ export function MapaNautico({ onTrackGuardado, onVerSalidas }: Props) {
   const [spots, setSpots]             = useState<Spot[]>(() => getSpots())
   const [capturas, setCapturas]       = useState<Captura[]>(() => getCapturas())
   const [mostrarCapturas, setMostrarCapturas] = useState(true)
-  const [nuevoSpot, setNuevoSpot]     = useState<{ latlng: L.LatLng; nombre: string; tipo: TipoSpot } | null>(null)
+  const [nuevoSpot,    setNuevoSpot]    = useState<{ latlng: L.LatLng; nombre: string; tipo: TipoSpot } | null>(null)
+  const [editandoSpot, setEditandoSpot] = useState<Spot | null>(null)
+  const [confirmDeleteSpot, setConfirmDeleteSpot] = useState<{ id: string; nombre: string } | null>(null)
   const [ultimaSalida, setUltimaSalida] = useState<Track | null>(null)
   const [mapReady, setMapReady]       = useState(false)
   const [zoom, setZoom]               = useState(13)
@@ -277,11 +281,6 @@ export function MapaNautico({ onTrackGuardado, onVerSalidas }: Props) {
 
   // Captura el timestamp exacto en que empieza la grabación (fallback para duración)
   const startedAtRef     = useRef<number>(0)
-  // Snapshot del tracker justo antes de hacer setGrabando(false) — evita
-  // que el cleanup de useTracker resetee los datos antes de poder leerlos
-  const trackerSnapRef   = useRef<{ puntos: PuntoGPS[]; distancia_nm: number; duracion_s: number }>({
-    puntos: [], distancia_nm: 0, duracion_s: 0,
-  })
 
   const baseTileRef      = useRef<L.TileLayer | null>(null)
   const mapRef           = useRef<L.Map | null>(null)
@@ -294,8 +293,14 @@ export function MapaNautico({ onTrackGuardado, onVerSalidas }: Props) {
   const tentativoRef     = useRef<L.Marker | null>(null)
   const spotMarkersRef    = useRef<Map<string, L.Marker>>(new Map())
   const capturaMarkersRef = useRef<Map<string, L.Marker>>(new Map())
-  const longPressRef      = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const mobMarkerRef      = useRef<L.Marker | null>(null)
+  const longPressRef       = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const lastSpotCreatedRef = useRef<number>(0)   // dedupe contextmenu + mousedown
+  const mobMarkerRef       = useRef<L.Marker | null>(null)
+  // Refs a setters para evitar stale closures dentro de los handlers de popup
+  const setConfirmDeleteSpotRef = useRef(setConfirmDeleteSpot)
+  setConfirmDeleteSpotRef.current = setConfirmDeleteSpot
+  const setEditandoSpotRef      = useRef(setEditandoSpot)
+  setEditandoSpotRef.current      = setEditandoSpot
 
   // ── Map ready ────────────────────────────────────────────────────────────
   const handleMapReady = useCallback((map: L.Map) => {
@@ -311,22 +316,29 @@ export function MapaNautico({ onTrackGuardado, onVerSalidas }: Props) {
 
     map.on('zoomend', () => setZoom(map.getZoom()))
 
+    // Helper: crea un spot tentativo deduplicado para evitar que contextmenu
+    // y el setTimeout del mousedown disparen al mismo tiempo en Android WebView
+    function crearSpotTentativo(latlng: L.LatLng) {
+      const now = Date.now()
+      if (now - lastSpotCreatedRef.current < 1000) return   // ya se creó hace < 1 s
+      lastSpotCreatedRef.current = now
+      tentativoRef.current?.remove()
+      tentativoRef.current = L.marker(latlng, { icon: crearIconoPorTipo('buen_lugar') }).addTo(map)
+      setNuevoSpot({ latlng, nombre: '', tipo: 'buen_lugar' })
+    }
+
     // Long-press → nuevo spot
     // contextmenu fires on: right-click (desktop) + long-press (Android WebView)
     map.on('contextmenu', (e: L.LeafletEvent) => {
       const me = e as L.LeafletMouseEvent
       if (longPressRef.current) { clearTimeout(longPressRef.current); longPressRef.current = null }
-      tentativoRef.current?.remove()
-      tentativoRef.current = L.marker(me.latlng, { icon: crearIconoPorTipo('buen_lugar') }).addTo(map)
-      setNuevoSpot({ latlng: me.latlng, nombre: '', tipo: 'buen_lugar' })
+      crearSpotTentativo(me.latlng)
     })
     // mousedown fallback for browsers that don't fire contextmenu on long-press
     map.on('mousedown', (e: L.LeafletEvent) => {
       const me = e as L.LeafletMouseEvent
       longPressRef.current = setTimeout(() => {
-        tentativoRef.current?.remove()
-        tentativoRef.current = L.marker(me.latlng, { icon: crearIconoPorTipo('buen_lugar') }).addTo(map)
-        setNuevoSpot({ latlng: me.latlng, nombre: '', tipo: 'buen_lugar' })
+        crearSpotTentativo(me.latlng)
       }, 700)
     })
     map.on('mouseup mousemove', () => {
@@ -446,23 +458,34 @@ export function MapaNautico({ onTrackGuardado, onVerSalidas }: Props) {
       const marker = L.marker([spot.lat, spot.lon], { icon: crearIconoPorTipo(spot.tipo) })
         .addTo(map)
         .bindPopup(`
-          <div style="text-align:center;min-width:140px;font-family:system-ui">
+          <div style="text-align:center;min-width:160px;font-family:system-ui">
             <p style="font-size:11px;margin:0 0 3px;color:${cfg.color};font-weight:600">
               ${cfg.emoji} ${cfg.label}</p>
             <p style="font-weight:700;margin:0 0 2px;font-size:14px;color:#f1f5f9">${spot.nombre}</p>
-            <p style="font-size:11px;color:#94a3b8;margin:0 0 8px">
+            <p style="font-size:11px;color:#94a3b8;margin:0 0 10px">
               ${spot.lat.toFixed(5)}, ${spot.lon.toFixed(5)}</p>
-            <button id="del-${spot.id}"
-              style="background:#ef4444;color:#fff;border:none;padding:5px 14px;
-                     border-radius:8px;cursor:pointer;font-size:12px;font-weight:600">
-              Eliminar spot</button>
+            <div style="display:flex;gap:6px;justify-content:center">
+              <button id="edit-${spot.id}"
+                style="background:#00D1BD;color:#0B1928;border:none;padding:6px 12px;
+                       border-radius:8px;cursor:pointer;font-size:12px;font-weight:600">
+                ✏️ Editar</button>
+              <button id="del-${spot.id}"
+                style="background:#ef4444;color:#fff;border:none;padding:6px 12px;
+                       border-radius:8px;cursor:pointer;font-size:12px;font-weight:600">
+                🗑 Eliminar</button>
+            </div>
           </div>`, { className: 'popup-pesca' })
         .on('popupopen', () => {
           setTimeout(() => {
+            document.getElementById(`edit-${spot.id}`)?.addEventListener('click', () => {
+              marker.closePopup()
+              hapticTap()
+              setEditandoSpotRef.current(spot)
+            })
             document.getElementById(`del-${spot.id}`)?.addEventListener('click', () => {
               marker.closePopup()
-              deleteSpot(spot.id)
-              setSpots(getSpots())
+              hapticTap()
+              setConfirmDeleteSpotRef.current({ id: spot.id, nombre: spot.nombre })
             })
           }, 50)
         })
@@ -529,6 +552,7 @@ export function MapaNautico({ onTrackGuardado, onVerSalidas }: Props) {
 
   // ── Handlers ──────────────────────────────────────────────────────────────
   function iniciarGrabacion() {
+    hapticMedium()
     startedAtRef.current = Date.now()
     setUltimaSalida(null)
     setCapasOpen(false)
@@ -537,6 +561,7 @@ export function MapaNautico({ onTrackGuardado, onVerSalidas }: Props) {
   }
 
   function detenerGrabacion() {
+    hapticMedium()
     // Capturar datos ANTES de setGrabando(false) para evitar que el cleanup
     // de useTracker (setPuntos([]) etc.) nos pise los valores
     const pts  = tracker.puntos
@@ -546,8 +571,6 @@ export function MapaNautico({ onTrackGuardado, onVerSalidas }: Props) {
     const dur  = tracker.duracion_s > 0
       ? tracker.duracion_s
       : Math.round((Date.now() - startedAtRef.current) / 1000)
-
-    trackerSnapRef.current = { puntos: pts, distancia_nm: dist, duracion_s: dur }
 
     setGrabando(false)
 
@@ -563,6 +586,7 @@ export function MapaNautico({ onTrackGuardado, onVerSalidas }: Props) {
       }
       saveTrack(track)
       setUltimaSalida(track)
+      hapticSuccess()
       onTrackGuardado?.(track)
     }
   }
@@ -581,6 +605,7 @@ export function MapaNautico({ onTrackGuardado, onVerSalidas }: Props) {
     setSpots(getSpots())
     tentativoRef.current?.remove(); tentativoRef.current = null
     setNuevoSpot(null)
+    hapticSuccess()
   }
 
   function cancelarSpot() {
@@ -588,7 +613,24 @@ export function MapaNautico({ onTrackGuardado, onVerSalidas }: Props) {
     setNuevoSpot(null)
   }
 
+  function guardarEdicionSpot() {
+    if (!editandoSpot) return
+    updateSpot(editandoSpot.id, { nombre: editandoSpot.nombre.trim() || TIPOS_SPOT[editandoSpot.tipo].label, tipo: editandoSpot.tipo })
+    setSpots(getSpots())
+    setEditandoSpot(null)
+    hapticSuccess()
+  }
+
+  function confirmarEliminarSpot() {
+    if (!confirmDeleteSpot) return
+    deleteSpot(confirmDeleteSpot.id)
+    setSpots(getSpots())
+    setConfirmDeleteSpot(null)
+    hapticError()
+  }
+
   function centrarEnPosicion() {
+    hapticTap()
     const pos = gps.posicion
     if (pos && mapRef.current) mapRef.current.panTo([pos.lat, pos.lon], { animate: true })
   }
@@ -600,11 +642,13 @@ export function MapaNautico({ onTrackGuardado, onVerSalidas }: Props) {
 
     if (mobActivo) {
       // Desactivar MOB
+      hapticTap()
       mobMarkerRef.current?.remove()
       mobMarkerRef.current = null
       setMobActivo(false)
     } else {
       // Activar MOB en posición actual (o centro del mapa)
+      hapticWarning()
       const latlng = pos ? [pos.lat, pos.lon] as [number, number] : map.getCenter()
       mobMarkerRef.current?.remove()
       mobMarkerRef.current = L.marker(latlng, { icon: crearIconoMOB(), zIndexOffset: 2000 })
@@ -642,25 +686,35 @@ export function MapaNautico({ onTrackGuardado, onVerSalidas }: Props) {
           className="absolute left-3 z-[1000]"
           style={{ top: 'calc(var(--safe-top) + 0.75rem)' }}
         >
-          <div className="flex items-center gap-1.5 bg-black/70 backdrop-blur-sm rounded-full px-2.5 py-1.5">
-            <span className={`w-2 h-2 rounded-full shrink-0 ${
-              hayGPS    ? 'bg-teal-400 animate-pulse' :
-              gps.error ? 'bg-red-500' :
-                          'bg-amber-400 animate-pulse'
-            }`} />
-            {hayGPS ? (
-              <>
-                <span className="text-[11px] font-mono text-slate-300">±{Math.round(pos!.precision_m)} m</span>
-                <span className="text-[10px] text-slate-500">
-                  {pos!.lat.toFixed(4)}, {pos!.lon.toFixed(4)}
+          {gps.permiso === 'denegado' ? (
+            <button
+              onClick={() => gps.solicitarPermiso()}
+              className="flex items-center gap-1.5 bg-red-500/80 backdrop-blur-sm rounded-full px-3 py-1.5 active:opacity-70"
+            >
+              <span className="w-2 h-2 rounded-full bg-white animate-pulse shrink-0" />
+              <span className="text-[11px] font-semibold text-white">Activar GPS</span>
+            </button>
+          ) : (
+            <div className="flex items-center gap-1.5 bg-black/70 backdrop-blur-sm rounded-full px-2.5 py-1.5">
+              <span className={`w-2 h-2 rounded-full shrink-0 ${
+                hayGPS    ? 'bg-teal-400 animate-pulse' :
+                gps.error ? 'bg-red-500' :
+                            'bg-amber-400 animate-pulse'
+              }`} />
+              {hayGPS ? (
+                <>
+                  <span className="text-[11px] font-mono text-slate-300">±{Math.round(pos!.precision_m)} m</span>
+                  <span className="text-[10px] text-slate-500">
+                    {pos!.lat.toFixed(4)}, {pos!.lon.toFixed(4)}
+                  </span>
+                </>
+              ) : (
+                <span className="text-[11px] text-slate-400">
+                  {gps.error ? 'Sin GPS' : 'Buscando señal…'}
                 </span>
-              </>
-            ) : (
-              <span className="text-[11px] text-slate-400">
-                {gps.error ? 'Sin GPS' : 'Buscando señal…'}
-              </span>
-            )}
-          </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Badge REC */}
@@ -858,8 +912,79 @@ export function MapaNautico({ onTrackGuardado, onVerSalidas }: Props) {
         </div>
       )}
 
+      {/* ── Panel: editar spot ──────────────────────────────── */}
+      {editandoSpot && (
+        <div className="shrink-0 bg-[#0B1928]/98 border-t border-white/[0.07] px-4 pt-3 pb-4 flex flex-col gap-2.5">
+          {/* Encabezado */}
+          <div className="flex items-center gap-2">
+            <span style={{ color: TIPOS_SPOT[editandoSpot.tipo].color }}>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+                <path d="M12 0C7.58 0 4 3.58 4 8c0 5.5 8 16 8 16s8-10.5 8-16c0-4.42-3.58-8-8-8zm0 11c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3z"/>
+              </svg>
+            </span>
+            <p className="text-sm font-semibold text-slate-200">Editar spot</p>
+            <span className="text-[10px] text-slate-600 ml-auto font-mono">
+              {editandoSpot.lat.toFixed(5)}, {editandoSpot.lon.toFixed(5)}
+            </span>
+          </div>
+
+          {/* Selector de tipo */}
+          <div className="grid grid-cols-3 gap-1.5">
+            {(Object.keys(TIPOS_SPOT) as TipoSpot[]).map(tipo => {
+              const cfg = TIPOS_SPOT[tipo]
+              const sel = editandoSpot.tipo === tipo
+              return (
+                <button
+                  key={tipo}
+                  type="button"
+                  onClick={() => setEditandoSpot(s => s ? { ...s, tipo } : s)}
+                  className="flex items-center gap-1.5 px-2 py-2 rounded-xl text-xs font-medium transition-all border"
+                  style={sel ? {
+                    background:  `${cfg.color}22`,
+                    borderColor: `${cfg.color}66`,
+                    color:        cfg.color,
+                  } : {
+                    background:  'rgba(255,255,255,0.03)',
+                    borderColor: 'rgba(255,255,255,0.07)',
+                    color:       '#64748b',
+                  }}
+                >
+                  <span className="text-base leading-none">{cfg.emoji}</span>
+                  <span className="leading-tight">{cfg.label}</span>
+                </button>
+              )
+            })}
+          </div>
+
+          {/* Nombre */}
+          <input
+            type="text"
+            placeholder="Nombre"
+            value={editandoSpot.nombre}
+            onChange={e => setEditandoSpot(s => s ? { ...s, nombre: e.target.value } : s)}
+            onKeyDown={e => e.key === 'Enter' && guardarEdicionSpot()}
+            className="w-full bg-white/[0.05] border border-white/[0.09] rounded-xl px-3 py-2.5 text-sm text-slate-200 placeholder:text-slate-600 outline-none focus:border-teal-500/50"
+          />
+
+          {/* Acciones */}
+          <div className="flex gap-2">
+            <button onClick={() => setEditandoSpot(null)}
+                    className="flex-1 py-2.5 rounded-xl text-sm font-medium text-slate-400 border border-white/[0.07]">
+              Cancelar
+            </button>
+            <button
+              onClick={guardarEdicionSpot}
+              className="flex-[2] py-2.5 rounded-xl text-sm font-semibold text-white transition-all"
+              style={{ background: `linear-gradient(135deg,${TIPOS_SPOT[editandoSpot.tipo].color},${TIPOS_SPOT[editandoSpot.tipo].color}aa)` }}
+            >
+              {TIPOS_SPOT[editandoSpot.tipo].emoji} Guardar cambios
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* ── Panel: salida guardada ────────────────────────────── */}
-      {!nuevoSpot && ultimaSalida && (
+      {!nuevoSpot && !editandoSpot && ultimaSalida && (
         <div className="shrink-0 bg-[#0B1928]/98 border-t border-teal-500/20 px-4 pt-4 pb-5 flex flex-col gap-3">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-full bg-teal-500/20 flex items-center justify-center shrink-0">
@@ -926,7 +1051,7 @@ export function MapaNautico({ onTrackGuardado, onVerSalidas }: Props) {
       )}
 
       {/* ── Panel: capas ──────────────────────────────────────── */}
-      {!nuevoSpot && !ultimaSalida && capasOpen && (
+      {!nuevoSpot && !editandoSpot && !ultimaSalida && capasOpen && (
         <div className="shrink-0 bg-[#0B1928]/98 border-t border-white/[0.07] px-4 pt-3 pb-5 flex flex-col gap-3">
 
           {/* Header */}
@@ -1031,7 +1156,7 @@ export function MapaNautico({ onTrackGuardado, onVerSalidas }: Props) {
       )}
 
       {/* ── Panel: instrumentos ───────────────────────────────── */}
-      {!nuevoSpot && !ultimaSalida && !capasOpen && (
+      {!nuevoSpot && !editandoSpot && !ultimaSalida && !capasOpen && (
         <div className="shrink-0 bg-[#060E1C] border-t border-white/[0.06]">
 
           {/* Grid instrumentos */}
@@ -1146,7 +1271,11 @@ export function MapaNautico({ onTrackGuardado, onVerSalidas }: Props) {
                 {!hayGPS ? (
                   <>
                     <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0"/>
-                    {gps.error ? 'GPS no disponible' : 'Buscando GPS…'}
+                    {gps.permiso === 'denegado'
+                      ? 'Permiso GPS denegado'
+                      : gps.error
+                        ? 'GPS no disponible'
+                        : 'Buscando GPS…'}
                   </>
                 ) : (
                   <>
@@ -1166,6 +1295,16 @@ export function MapaNautico({ onTrackGuardado, onVerSalidas }: Props) {
             </p>
           )}
         </div>
+      )}
+
+      {/* ── Confirmación de eliminar spot ─────────────────────── */}
+      {confirmDeleteSpot && (
+        <ConfirmDialog
+          titulo="¿Eliminar spot?"
+          mensaje={`Se borrará "${confirmDeleteSpot.nombre}" del mapa. No se puede deshacer.`}
+          onConfirmar={confirmarEliminarSpot}
+          onCancelar={() => setConfirmDeleteSpot(null)}
+        />
       )}
     </div>
   )
