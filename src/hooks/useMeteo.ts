@@ -10,6 +10,7 @@ export interface HoraViento {
   hora:     string   // "HH:MM" (hora del lugar)
   speedKts: number
   dirDeg:   number   // dirección desde donde viene el viento
+  rachaKts: number | null
 }
 export interface WindHourlyState { horas: HoraViento[]; loading: boolean; error: string | null }
 
@@ -248,7 +249,7 @@ export function useMeteo(lat: number, lon: number, nowMs: number): EstadoMeteo {
       : { data: null, loading: loadF, error: loadF ? null : errF ?? (f ? 'Sin datos de viento' : null) }
 
     const vientoHr: WindHourlyState = {
-      horas: proximas.map<HoraViento>(h => ({ ts: h.ts, hora: h.hora, speedKts: Math.round(h.kts!), dirDeg: Math.round(h.dir ?? 0) })),
+      horas: proximas.map<HoraViento>(h => ({ ts: h.ts, hora: h.hora, speedKts: Math.round(h.kts!), dirDeg: Math.round(h.dir ?? 0), rachaKts: h.rach != null ? Math.round(h.rach) : null })),
       loading: loadF, error: errF,
     }
 

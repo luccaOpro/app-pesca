@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AppHeader } from './components/AppHeader'
 import { ActualizarModal } from './components/ActualizarModal'
 import { ScoreModal } from './components/ScoreModal'
@@ -15,7 +15,7 @@ import { useAppUpdate } from './hooks/useAppUpdate'
 import { hayGrabacionActiva } from './hooks/useTracker'
 import { calcularLuna } from './lib/moon'
 import { calcularAgenda, programarIcono, iconoDinamicoActivo, estiloIcono, nivelDeScore, CLAVE_ICONO, CLAVE_ESTILO, type EstiloIcono } from './lib/iconoPique'
-import { calcularCondiciones, calcularVentanas, type CondicionItem, type VentanaPesca } from './lib/pesca'
+import { calcularCondiciones, calcularVentanas, type VentanaPesca } from './lib/pesca'
 import { calcularPeriodosSolunares, proximosPeriodos, periodoEnCurso, formatHora, type PeriodoSolunar } from './lib/solunar'
 import type { ExtremoMarea } from './lib/tide'
 import { APP_VERSION, NOTAS_ACTUALES } from './lib/version'
@@ -25,6 +25,8 @@ import { MapaNautico } from './screens/MapaNautico'
 import { Salidas, type SubTabBitacora } from './screens/Salidas'
 import { TemporadaCard, NivelMini } from './components/InicioExtras'
 import { EspecieSheet } from './components/EspecieSheet'
+import { CartaPique, type DatosMareaCarta, type DatosVientoCarta } from './components/CartaPique'
+import { puntajesPorHora, mejorHoraDeHoy } from './lib/puntajes'
 import { Icono } from './components/ui'
 import type { Especie } from './data/especies'
 import { getCapturas, especieDeCaptura } from './lib/capturas'
@@ -73,74 +75,6 @@ function MoonPhaseIcon({ edadDias, size = 40 }: { edadDias: number; size?: numbe
 }
 
 // ── Gauge de condiciones ─────────────────────────────────────────────────────
-
-function GaugePesca({ score, color, etiqueta }: { score: number; color: string; etiqueta: string }) {
-  function arc(cx: number, cy: number, r: number, from: number, to: number) {
-    const rad = (d: number) => (d * Math.PI) / 180
-    const x1 = cx + r * Math.sin(rad(from)),  y1 = cy - r * Math.cos(rad(from))
-    const x2 = cx + r * Math.sin(rad(to)),    y2 = cy - r * Math.cos(rad(to))
-    return `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${r} ${r} 0 ${to - from > 180 ? 1 : 0} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`
-  }
-  const START = 135, SWEEP = 270, CX = 60, CY = 58, R = 48, SW = 9
-  return (
-    <svg viewBox="0 0 120 116" width="120" height="116" className="overflow-visible">
-      <defs>
-        <filter id="gauge-glow" x="-30%" y="-30%" width="160%" height="160%">
-          <feGaussianBlur stdDeviation="3.5" result="b" />
-          <feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
-        </filter>
-      </defs>
-      <path d={arc(CX, CY, R, START, START + SWEEP)} fill="none" stroke="rgba(255,255,255,0.07)" strokeWidth={SW} strokeLinecap="round" />
-      {/* Marcas */}
-      {Array.from({ length: 11 }, (_, i) => {
-        const a = ((START + (SWEEP * i) / 10) * Math.PI) / 180
-        return <line key={i} x1={CX + (R - 9) * Math.sin(a)} y1={CY - (R - 9) * Math.cos(a)}
-                     x2={CX + (R - 12) * Math.sin(a)} y2={CY - (R - 12) * Math.cos(a)}
-                     stroke="rgba(255,255,255,0.18)" strokeWidth="1" strokeLinecap="round" />
-      })}
-      {score > 1 && (
-        <path d={arc(CX, CY, R, START, START + (score / 100) * SWEEP)} fill="none" stroke={color} strokeWidth={SW} strokeLinecap="round" filter="url(#gauge-glow)" />
-      )}
-      <text x="60" y="64" textAnchor="middle" fill="white" fontSize="34" fontWeight="800" fontFamily="inherit" letterSpacing="-1">{score}</text>
-      <text x="60" y="80" textAnchor="middle" fill={color}  fontSize="8.5"  fontWeight="800" fontFamily="inherit" letterSpacing="1.6">{etiqueta}</text>
-    </svg>
-  )
-}
-
-// ── Ícono de condición ───────────────────────────────────────────────────────
-
-const CONDITION_ICONS: Record<string, React.ReactElement> = {
-  '⏱': (
-    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z"/>
-      <path d="M12 6v6l3.5 3.5"/>
-    </svg>
-  ),
-  '💨': (
-    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2"/>
-      <path d="M9.6 4.6A2 2 0 1 1 11 8H2"/>
-      <path d="M12.6 19.4A2 2 0 1 0 14 16H2"/>
-    </svg>
-  ),
-  '🌊': (
-    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M2 6c.6.5 1.2 1 2.5 1C7 7 7 5 9.5 5s2.5 2 5 2 2.5-2 5-2"/>
-      <path d="M2 12c.6.5 1.2 1 2.5 1C7 13 7 11 9.5 11s2.5 2 5 2 2.5-2 5-2"/>
-      <path d="M2 18c.6.5 1.2 1 2.5 1C7 19 7 17 9.5 17s2.5 2 5 2 2.5-2 5-2"/>
-    </svg>
-  ),
-}
-
-function CondicionRow({ icono, label, estado }: CondicionItem) {
-  const c = estado === 'bueno' ? '#00D1BD' : estado === 'regular' ? '#FBBF24' : '#F87171'
-  return (
-    <div className="flex items-center gap-2.5">
-      <span className="shrink-0" style={{ color: c }}>{CONDITION_ICONS[icono] ?? icono}</span>
-      <span className="text-sm font-medium leading-tight" style={{ color: c }}>{label}</span>
-    </div>
-  )
-}
 
 function VentanaCard({ v }: { v: VentanaPesca }) {
   return (
@@ -751,6 +685,28 @@ function App() {
     return { tipo: next.tipo, horas, minutos, altura_m: next.altura_m, hora: next.hora }
   }, [tideChart.extremes, nowMs])
 
+  // Carta del inicio: mejor hora de lo que queda del día, marea y viento de ahora
+  const puntajes = useMemo(
+    () => puntajesPorHora(meteo.serie, tideChart.extremes, claveHora * 3_600_000, 30),
+    [meteo.serie, tideChart.extremes, claveHora])
+  const mejorHoy = useMemo(() => mejorHoraDeHoy(puntajes, nowMs), [puntajes, nowMs])
+  const datosMareaCarta = useMemo((): DatosMareaCarta | null => {
+    // Rango de la marea de estas 24 h (alrededor de ahora) para saber cuánto cubre la playa
+    const cerca = tideChart.extremes.filter(e => Math.abs(e.ts - nowMs) < 14 * 3_600_000)
+    if (cerca.length < 2) return null
+    return {
+      altura:  alturaActual,
+      minimo:  Math.min(...cerca.map(e => e.altura_m)),
+      maximo:  Math.max(...cerca.map(e => e.altura_m)),
+      sube:    proximaMarea ? proximaMarea.tipo === 'Pleamar' : null,
+      proxima: proximaMarea,
+    }
+  }, [tideChart.extremes, nowMs, alturaActual, proximaMarea])
+  const vientoAhora = useMemo((): DatosVientoCarta | null => {
+    const h = vientoHr.horas[0]
+    return h ? { dirDeg: h.dirDeg, kts: h.speedKts, rachaKts: h.rachaKts } : null
+  }, [vientoHr.horas])
+
   return (
     <div className="flex flex-col min-h-screen pb-nav">
 
@@ -808,34 +764,19 @@ function App() {
           )}
           <AlertaBanner alertas={alertas} />
 
-          {/* CONDICIONES DE PESCA */}
-          <Card title="Condiciones de pesca" icon={<Icono n="anzuelo" size={14} />} accent={condiciones.color}
-                className="relative overflow-hidden"
-                headerExtra={
-                  <button onClick={() => setScoreOpen(true)} className="text-[11px] font-bold text-slate-400 flex items-center gap-0.5 press">
-                    Detalle <Icono n="flecha" size={12} stroke={2.4} />
-                  </button>
-                }>
-            <div className="absolute -right-16 -top-20 w-56 h-56 rounded-full blur-3xl pointer-events-none opacity-25"
-                 style={{ background: condiciones.color }} />
-            <div className="flex items-center gap-0 relative">
-              <button
-                onClick={() => setScoreOpen(true)}
-                className="shrink-0 flex flex-col items-center pr-3 press"
-              >
-                <GaugePesca score={condiciones.score} color={condiciones.color} etiqueta={condiciones.etiqueta} />
-                <p className="text-[11px] text-slate-500 text-center max-w-[100px] leading-tight -mt-1">
-                  {condiciones.explicacion}
-                </p>
-              </button>
-              <div className="self-stretch w-px bg-white/[0.08] shrink-0" />
-              <div className="flex-1 flex flex-col gap-3.5 pl-4">
-                {condiciones.condiciones.map(c => (
-                  <CondicionRow key={c.label} {...c} />
-                ))}
-              </div>
-            </div>
-          </Card>
+          {/* CARTA NÁUTICA CON EL PIQUE */}
+          <CartaPique
+            score={condiciones.score}
+            etiqueta={condiciones.etiqueta}
+            condiciones={condiciones.condiciones}
+            mejor={mejorHoy}
+            lugar={location}
+            marea={datosMareaCarta}
+            viento={vientoAhora}
+            visible={tab === 'inicio' && !bienvenida}
+            nowMs={nowMs}
+            onDetalle={() => setScoreOpen(true)}
+          />
 
           {/* MEJOR VENTANA DE PESCA */}
           {ventanas.length > 0 && (

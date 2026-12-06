@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.7.0'
+export const APP_VERSION = '1.8.0'
 
 export interface NotaVersion {
   version: string
@@ -6,14 +6,11 @@ export interface NotaVersion {
 }
 
 export const NOTAS_ACTUALES: NotaVersion = {
-  version: '1.7.0',
+  version: '1.8.0',
   items: [
-    'La app ahora se llama Pique y tiene ícono nuevo',
-    'El ícono muestra el pique del momento y cambia solo, hora a hora (se puede dejar fijo en Ajustes)',
-    'Cuatro estilos de ícono para elegir en Ajustes: corcho, salto del dorado, luna y plomada',
-    'Copia de seguridad: en Ajustes podés guardar tu bitácora en un archivo y volver a cargarla en otro teléfono',
-    'Se quitaron los mapas sin conexión y la capa Oscuro: los servidores de mapas no permiten usarlos así en una app publicada',
-    'Créditos de los datos y política de privacidad en Ajustes',
-    'El aviso de hombre al agua muestra el número de emergencias de Prefectura',
+    'Inicio nuevo: el pique sobre una carta náutica',
+    'El agua sube y baja por la playa con la marea real, y las rachas cruzan el agua con el viento de ahora',
+    'La rosa de los vientos funciona como brújula: gira con el teléfono y te dice si el viento te da de frente, de costado o de espalda (tocala para dejar el norte fijo)',
+    'La cartela dice a qué hora de hoy va a estar mejor el pique',
   ],
 }

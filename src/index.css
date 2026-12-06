@@ -1,11 +1,19 @@
 @import "tailwindcss";
 @import "@fontsource-variable/manrope";
 @import "@fontsource-variable/jetbrains-mono";
+/* Carta náutica del inicio */
+@import "@fontsource/crimson-pro/latin-600-italic.css";
+@import "@fontsource/ibm-plex-sans-condensed/latin-400.css";
+@import "@fontsource/ibm-plex-sans-condensed/latin-500.css";
+@import "@fontsource/ibm-plex-sans-condensed/latin-600.css";
+@import "@fontsource/ibm-plex-sans-condensed/latin-700.css";
 
 /* ── Tema Tailwind ────────────────────────────────── */
 @theme {
   --font-sans: "Manrope Variable", system-ui, "Segoe UI", Roboto, sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, "SFMono-Regular", monospace;
+  --font-carta: "IBM Plex Sans Condensed", "Roboto Condensed", system-ui, sans-serif;
+  --font-carta-serif: "Crimson Pro", Georgia, serif;
 
   /* Paleta propia */
   --color-abismo:  #060D18;
@@ -187,7 +195,18 @@ input, textarea, select { font: inherit; }
 /* Scrollbar discreta en mobile */
 * { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.1) transparent; }
 
+/* Carta náutica: el agua sube y baja con la marea, las rachas cruzan el agua */
+.carta-marea { transition: transform 1.6s cubic-bezier(0.22, 1, 0.36, 1); }
+.carta-racha { animation: carta-racha 3s linear infinite; opacity: 0; }
+@keyframes carta-racha {
+  0%   { transform: translateX(-26px); opacity: 0; }
+  25%  { opacity: 0.75; }
+  75%  { opacity: 0.75; }
+  100% { transform: translateX(26px); opacity: 0; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  .carta-racha { animation: none !important; opacity: 0.6; }
 }
 }
