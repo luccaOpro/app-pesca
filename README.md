@@ -64,9 +64,13 @@ npx cap sync android
 npx cap open android # compilar y firmar desde Android Studio
 ```
 
+### Generar íconos
+
+Para actualizar los recursos de Android, ejecutá `node scripts/generar-iconos.mjs ruta/al/icono.png` desde la raíz del proyecto.
+
 ## Descarga
 
-Las versiones compiladas están en [Releases](../../releases).
+Las versiones compiladas están en [Releases](https://github.com/luccaOpro/app-pesca/releases).
 
 ---
 

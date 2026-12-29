@@ -1,6 +1,6 @@
 /**
  * Genera todos los tamaños de ícono para Android.
- * Fuente: Downloads/ChatGPT Image 24 may 2026, 01_31_00.png
+ * Uso: node scripts/generar-iconos.mjs ruta/al/icono.png
  *
  * Crea:
  *   - ic_launcher.png       (ícono legacy, todas las densidades)
@@ -17,7 +17,8 @@ import { fileURLToPath } from 'url'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.join(__dirname, '..')
 
-const SRC = 'C:/Users/Lucca/Downloads/ChatGPT Image 24 may 2026, 01_31_00.png'
+if (!process.argv[2]) throw new Error('Indicá la ruta del ícono PNG')
+const SRC = path.resolve(process.argv[2])
 const RES  = path.join(ROOT, 'android/app/src/main/res')
 
 // Color de fondo del ícono — #0B1928 (navy de la app)
